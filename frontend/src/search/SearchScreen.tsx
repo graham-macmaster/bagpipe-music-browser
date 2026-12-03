@@ -1,0 +1,77 @@
+import { useNavigate, useSearch } from "@tanstack/react-router";
+import { useCallback, useEffect, useState } from "react";
+
+import { TunePane } from "../tune/TunePane";
+import { Filters } from "./Filters";
+import type { AppSearch } from "./params";
+import { ResultList } from "./ResultList";
+
+const TYPING_PAUSE = 200;
+
+export function SearchScreen() {
+  const search: AppSearch = useSearch({ strict: false });
+  const navigate = useNavigate();
+  const update = useCallback(
+    (patch: AppSearch, { replace = true } = {}) =>
+      void navigate({
+        to: "/",
+        search: (previous: AppSearch) => ({ ...previous, ...patch }),
+        replace,
+      }),
+    [navigate],
+  );
+
+  const address = search.q ?? "";
+  const [text, setText] = useState(address);
+  const [seen, setSeen] = useState(address);
+  const [sent, setSent] = useState(address);
+  // The address changed other than by our typing (back button, clear filters).
+  if (address !== seen) {
+    setSeen(address);
+    if (address !== sent) {
+      setSent(address);
+      setText(address);
+    }
+  }
+  useEffect(() => {
+    if (text === address) return;
+    const timer = setTimeout(() => {
+      setSent(text);
+      update({ q: text || undefined });
+    }, TYPING_PAUSE);
+    return () => clearTimeout(timer);
+  }, [text, address, update]);
+
+  return (
+    <div className="screen" data-open={search.tune !== undefined}>
+      <aside className="list">
+        <div className="search-bar">
+          <input
+            type="search"
+            aria-label="Search tunes"
+            placeholder="Search tunes..."
+            maxLength={200}
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+          />
+          <Filters search={search} update={update} />
+        </div>
+        <ResultList
+          search={search}
+          choose={(tune) => update({ tune }, { replace: false })}
+          clear={() => {
+            setText("");
+            void navigate({ to: "/", search: search.tune ? { tune: search.tune } : {} });
+          }}
+        />
+      </aside>
+      <main className="pane">
+        {search.tune === undefined ? (
+          <p className="notice">Choose a tune to see its music.</p>
+        ) : (
+          <TunePane key={search.tune} tuneId={search.tune} search={search} update={update} />
+        )}
+      </main>
+    </div>
+  );
+}

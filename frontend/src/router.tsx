@@ -1,5 +1,18 @@
-import { createRootRoute, createRouter } from "@tanstack/react-router";
+import { createRootRoute, createRouter, Link, type RouterHistory } from "@tanstack/react-router";
 
-export function createAppRouter() {
-  return createRouter({ routeTree: createRootRoute({ component: () => <main /> }) });
+import { parseSearch } from "./search/params";
+import { SearchScreen } from "./search/SearchScreen";
+
+const root = createRootRoute({ validateSearch: parseSearch, component: SearchScreen });
+
+function NotFound() {
+  return (
+    <p className="notice">
+      There is nothing at this address. <Link to="/">Go to the library</Link>
+    </p>
+  );
+}
+
+export function createAppRouter(history?: RouterHistory) {
+  return createRouter({ routeTree: root, history, defaultNotFoundComponent: NotFound });
 }

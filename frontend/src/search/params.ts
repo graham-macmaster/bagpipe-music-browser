@@ -1,0 +1,67 @@
+/** Everything about the current view lives in the address. */
+export interface AppSearch {
+  q?: string;
+  type?: string;
+  time?: string;
+  composer?: string;
+  parts?: number;
+  book?: number | "loose";
+  checked?: boolean;
+  tune?: number;
+  stand?: boolean;
+}
+
+export const PAGE_SIZE = 50;
+const MAX_ID = 2 ** 31 - 1;
+
+const text = (value: unknown) =>
+  (typeof value === "string" && value !== "") || typeof value === "number"
+    ? String(value).slice(0, 200)
+    : undefined;
+
+const whole = (value: unknown, max: number) =>
+  typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= max
+    ? value
+    : undefined;
+
+/** Keeps only usable values, since an address can be typed or out of date. */
+export function parseSearch(raw: Record<string, unknown>): AppSearch {
+  const found: AppSearch = {
+    q: text(raw.q),
+    type: text(raw.type),
+    time: text(raw.time),
+    composer: text(raw.composer),
+    parts: whole(raw.parts, 40),
+    book: raw.book === "loose" ? "loose" : whole(raw.book, MAX_ID),
+    checked: typeof raw.checked === "boolean" ? raw.checked : undefined,
+    tune: whole(raw.tune, MAX_ID),
+    stand: raw.stand === true ? true : undefined,
+  };
+  return Object.fromEntries(Object.entries(found).filter(([, value]) => value !== undefined));
+}
+
+export function toQuery(search: AppSearch, offset: number): URLSearchParams {
+  const query = new URLSearchParams();
+  const set = (name: string, value: string | number | boolean | undefined) => {
+    if (value !== undefined) query.set(name, String(value));
+  };
+  set("q", search.q);
+  set("tune_type", search.type);
+  set("time_signature", search.time);
+  set("composer_exact", search.composer);
+  set("parts", search.parts);
+  if (search.book === "loose") set("source", "loose");
+  else set("book_id", search.book);
+  set("reviewed", search.checked);
+  set("limit", PAGE_SIZE);
+  set("offset", offset);
+  return query;
+}
+
+/** The part of the address that decides which tunes are listed. */
+export function onlyFilters(search: AppSearch): AppSearch {
+  const filters = { ...search };
+  delete filters.tune;
+  delete filters.stand;
+  return filters;
+}

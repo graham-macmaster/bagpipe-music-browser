@@ -103,3 +103,129 @@ button:disabled {
   gap: 0.25rem;
   text-align: left;
 }
+
+/* Narrow screens show the list or the tune. */
+.screen {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+}
+.list,
+.pane {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+/* Hidden with visibility, not display, so the list keeps its scroll position. */
+.screen[data-open="true"] .list,
+.screen[data-open="false"] .pane {
+  visibility: hidden;
+}
+.search-bar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+}
+.search-bar input {
+  width: 100%;
+}
+.filters-toggle {
+  width: 100%;
+}
+.filters-fields {
+  display: none;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+.filters[data-open="true"] .filters-fields {
+  display: grid;
+}
+.filters label {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.filters select {
+  width: 100%;
+  text-overflow: ellipsis;
+}
+.results {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  gap: 0.1rem;
+  padding: 0.6rem 0.75rem;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.row span {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.row[aria-current="true"] {
+  background: var(--chosen);
+}
+.mark {
+  margin-left: 0.5rem;
+  padding: 0 0.4rem;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  color: var(--warn);
+  font-size: 0.75rem;
+  font-style: normal;
+}
+.more {
+  display: flex;
+  margin: 0.75rem auto;
+}
+.notice {
+  padding: 1rem;
+  color: var(--muted);
+}
+.notice pre {
+  white-space: pre-wrap;
+  user-select: all;
+  color: var(--text);
+}
+
+@media (min-width: 760px) {
+  .screen {
+    display: grid;
+    grid-template-columns: minmax(18rem, 24rem) 1fr;
+    grid-template-rows: 100%;
+  }
+  .list,
+  .pane {
+    position: static;
+    min-width: 0;
+    min-height: 0;
+  }
+  .list {
+    border-right: 1px solid var(--line);
+  }
+  .screen[data-open] .list,
+  .screen[data-open] .pane {
+    visibility: visible;
+  }
+}
