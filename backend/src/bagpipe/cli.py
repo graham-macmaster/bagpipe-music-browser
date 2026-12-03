@@ -50,9 +50,16 @@ def _fail(message: str) -> int:
     return 2
 
 
+def _count(number: int, noun: str) -> str:
+    return f"{number} {noun}{'' if number == 1 else 's'}"
+
+
 def _extract(args: argparse.Namespace) -> int:
     pages = count_pages(args.sources)
-    print(f"{pages} pages, estimated cost ${estimate_cost(pages):.2f} (budget ${args.budget:.2f})")
+    print(
+        f"{_count(pages, 'page')}, estimated cost ${estimate_cost(pages):.2f} "
+        f"(budget ${args.budget:.2f})"
+    )
     if not args.yes and not _confirmed():
         return 1
     index = run_pipeline(
@@ -68,7 +75,10 @@ def _extract(args: argparse.Namespace) -> int:
     failed = [r for r in index.pages if r.error]
     for r in failed:
         print(f"Page {r.page.seq} ({r.page.source_name}) failed: {r.error}")
-    print(f"{len(index.tunes)} tunes, {len(failed)} pages failed, cost ${index.cost_usd:.2f}")
+    print(
+        f"{_count(len(index.tunes), 'tune')}, {_count(len(failed), 'page')} failed, "
+        f"cost ${index.cost_usd:.2f}"
+    )
     print(f"Wrote {args.out / 'index.json'}")
     return 3 if failed else 0
 

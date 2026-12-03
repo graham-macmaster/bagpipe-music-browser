@@ -2,6 +2,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from PIL import Image
 
 from bagpipe import cli
 from bagpipe.extraction.types import PageAnalysis, PageKind
@@ -94,3 +95,15 @@ def test_failed_pages_exit_3(
 
     use(monkeypatch, FakeAnalyzer(AnalysisError("nope")))
     assert cli.main(["extract", str(two_page_pdf), "--out", str(tmp_path / "o"), "--yes"]) == 3
+
+
+def test_single_page_and_tune_are_singular(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    Image.new("RGB", (100, 100), "white").save(tmp_path / "a.png")
+    use(monkeypatch, FakeAnalyzer())
+    argv = ["extract", str(tmp_path / "a.png"), "--out", str(tmp_path / "o"), "--yes"]
+    assert cli.main(argv) == 0
+    out = capsys.readouterr().out
+    assert "1 page, estimated" in out
+    assert "1 tune, 0 pages failed" in out
