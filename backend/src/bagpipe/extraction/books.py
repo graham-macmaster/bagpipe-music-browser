@@ -27,13 +27,12 @@ def _hint_of(result: PageResult) -> BookHint | None:
     return hint if hint and hint.title and normalized(hint.title) else None
 
 
-def _is_partial(results: list[PageResult]) -> bool:
+def is_partial(printed_numbers: list[str | None]) -> bool:
+    """Whether the printed page numbers show that pages of a book are missing."""
     numbers = {
         int(number)
-        for r in results
-        if r.analysis
-        and (number := (r.analysis.printed_page_number or "").strip()).isascii()
-        and number.isdigit()
+        for printed in printed_numbers
+        if (number := (printed or "").strip()).isascii() and number.isdigit()
     }
     if not numbers:
         return False
@@ -136,7 +135,13 @@ def attribute_books(
             editor=book.editor,
             volume=book.volume,
             is_partial=hint is SourceHint.PAGES
-            or _is_partial([r for r in updated if r.book_key == key]),
+            or is_partial(
+                [
+                    r.analysis.printed_page_number
+                    for r in updated
+                    if r.book_key == key and r.analysis
+                ]
+            ),
         )
         for key, book in found.items()
     ]

@@ -5,6 +5,8 @@ import sys
 from pathlib import Path
 
 import anthropic
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.orm import Session
 
 from bagpipe.extraction.analyze import PageAnalyzer
 from bagpipe.extraction.books import SourceHint
@@ -12,6 +14,8 @@ from bagpipe.extraction.cost import estimate_cost
 from bagpipe.extraction.ingest import IngestError, count_pages
 from bagpipe.extraction.pipeline import Analyzer, BudgetExceeded, run_pipeline
 from bagpipe.extraction.split import write_outputs
+from bagpipe.library.db import database_url, local_user, make_engine, migrate
+from bagpipe.library.load import LoadError, load_output
 
 _NO_CREDENTIALS = "Could not resolve authentication method"
 
@@ -35,6 +39,13 @@ def _parser() -> argparse.ArgumentParser:
     extract.add_argument("--book-title", help="put every page in this book")
     extract.add_argument("--budget", type=float, default=10.0, help="spending cap in USD")
     extract.add_argument("--yes", action="store_true", help="do not ask before spending")
+    load = commands.add_parser("load", help="add an extract output folder to the library")
+    load.add_argument("folder", type=Path, help="the --out folder of an extract run")
+    load.add_argument(
+        "--replace",
+        action="store_true",
+        help="remove tunes of files the folder no longer holds",
+    )
     return parser
 
 
@@ -83,9 +94,33 @@ def _extract(args: argparse.Namespace) -> int:
     return 3 if failed else 0
 
 
+def _load(args: argparse.Namespace) -> int:
+    url = database_url()
+    try:
+        migrate(url)
+        engine = make_engine(url)
+        try:
+            with Session(engine) as session, session.begin():
+                user = local_user(session)
+                report = load_output(session, user, args.folder, replace=args.replace)
+        finally:
+            engine.dispose()
+    except LoadError as error:
+        return _fail(str(error))
+    except OperationalError:
+        return _fail("cannot reach the database; is `docker compose up -d` running?")
+    print(
+        f"{report.added} added, {report.updated} updated, "
+        f"{report.kept} kept, {report.removed} removed"
+    )
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
+        if args.command == "load":
+            return _load(args)
         return _extract(args)
     except (IngestError, BudgetExceeded) as error:
         return _fail(str(error))

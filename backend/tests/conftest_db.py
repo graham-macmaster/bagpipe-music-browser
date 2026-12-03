@@ -2,6 +2,7 @@
 
 import uuid
 from collections.abc import Iterator
+from contextlib import contextmanager
 
 import pytest
 from sqlalchemy import Engine, create_engine, make_url, text
@@ -11,21 +12,34 @@ from bagpipe.library.db import database_url, make_engine, migrate
 from bagpipe.library.models import User
 
 
-@pytest.fixture(scope="session")
-def database() -> Iterator[str]:
+@contextmanager
+def throwaway_database() -> Iterator[str]:
     server = make_url(database_url())
     name = f"bagpipe_test_{uuid.uuid4().hex[:10]}"
     admin = create_engine(server.set(database="postgres"), isolation_level="AUTOCOMMIT")
     with admin.connect() as connection:
         connection.execute(text(f"CREATE DATABASE {name}"))
-    url = server.set(database=name).render_as_string(hide_password=False)
     try:
-        migrate(url)
-        yield url
+        yield server.set(database=name).render_as_string(hide_password=False)
     finally:
         with admin.connect() as connection:
             connection.execute(text(f"DROP DATABASE {name} WITH (FORCE)"))
         admin.dispose()
+
+
+@pytest.fixture(scope="session")
+def database() -> Iterator[str]:
+    with throwaway_database() as url:
+        migrate(url)
+        yield url
+
+
+@pytest.fixture
+def fresh_database(monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
+    """An empty database for code that commits, such as the command line."""
+    with throwaway_database() as url:
+        monkeypatch.setenv("BAGPIPE_DATABASE_URL", url)
+        yield url
 
 
 @pytest.fixture

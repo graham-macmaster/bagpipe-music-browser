@@ -1,0 +1,306 @@
+"""Import an extraction output folder into the library.
+
+Reloading a folder updates what it created before, but never what a person has
+changed.
+"""
+
+from dataclasses import dataclass
+from pathlib import Path
+
+from pydantic import ValidationError
+from sqlalchemy import exists, select
+from sqlalchemy.orm import Session
+
+from bagpipe.extraction import types
+from bagpipe.extraction.books import is_partial
+from bagpipe.library.matching import search_text, title_key
+from bagpipe.library.models import Book, Import, Page, Segment, Tune, TuneIdentity
+
+_READ_FIELDS = ("title", "alt_titles", "composer", "arranger", "tune_type", "time_signature")
+_MIN_OVERLAP = 0.5
+_MISSING = "missing_from_reload"
+
+
+class LoadError(Exception):
+    pass
+
+
+@dataclass
+class LoadReport:
+    added: int = 0
+    updated: int = 0
+    kept: int = 0
+    removed: int = 0
+
+
+def _inside(root: Path, relative: str) -> Path:
+    path = (root / relative).resolve()
+    if not path.is_relative_to(root) or not path.is_file():
+        raise LoadError(f"{root}: file listed in index.json is missing: {relative}")
+    return path
+
+
+def _read(root: Path) -> tuple[types.Index, dict[int, str]]:
+    """Read and check the whole folder before anything is written."""
+    try:
+        index = types.Index.model_validate_json((root / "index.json").read_text(encoding="utf-8"))
+    except FileNotFoundError as error:
+        raise LoadError(f"{root}: no index.json; run `bagpipe extract` first") from error
+    except (OSError, ValueError, ValidationError) as error:
+        raise LoadError(f"{root}: index.json cannot be read") from error
+    images: dict[int, str] = {}
+    for result in index.pages:
+        if not result.page.source_sha256:
+            raise LoadError(f"{root}: made by an older version; run `bagpipe extract` again")
+        images[result.page.seq] = f".work/pages/{result.page.image_path.name}"
+        _inside(root, images[result.page.seq])
+    for tune in index.tunes:
+        if not tune.file or not tune.segments:
+            raise LoadError(f"{root}: tune {tune.id} in index.json has no file or pages")
+        if any(s.page_seq not in images for s in tune.segments):
+            raise LoadError(f"{root}: tune {tune.id} refers to a page that is not listed")
+        _inside(root, tune.file)
+    return index, images
+
+
+def _overlap(box: types.Box, segment: Segment) -> float:
+    width = min(box.x1, segment.x1) - max(box.x0, segment.x0)
+    height = min(box.y1, segment.y1) - max(box.y0, segment.y0)
+    if width <= 0 or height <= 0:
+        return 0.0
+    shared = width * height
+    union = (box.x1 - box.x0) * (box.y1 - box.y0)
+    union += (segment.x1 - segment.x0) * (segment.y1 - segment.y0) - shared
+    return shared / union
+
+
+def _match(new: types.Tune, page_id: int, candidates: list[Tune]) -> Tune | None:
+    here = [t for t in candidates if t.segments and t.segments[0].page_id == page_id]
+    for tune in here:
+        if title_key(tune.title) == title_key(new.title):
+            return tune
+    scored = [(_overlap(new.segments[0].box, t.segments[0]), t) for t in here]
+    best = max(scored, key=lambda pair: pair[0], default=None)
+    return best[1] if best and best[0] >= _MIN_OVERLAP else None
+
+
+def _books(session: Session, user_id: int, index: types.Index) -> dict[str, Book]:
+    books: dict[str, Book] = {}
+    for found in index.books:
+        book = session.scalar(select(Book).where(Book.user_id == user_id, Book.key == found.key))
+        if book is None:
+            book = Book(
+                user_id=user_id,
+                key=found.key,
+                title=found.title,
+                is_partial=False,
+                partial_by_hint=False,
+            )
+            session.add(book)
+        book.editor = book.editor or found.editor
+        book.volume = book.volume or found.volume
+        numbers = [
+            r.analysis.printed_page_number
+            for r in index.pages
+            if r.book_key == found.key and r.analysis
+        ]
+        # Partial for a reason the page numbers do not show means the user said so.
+        book.partial_by_hint = book.partial_by_hint or (
+            found.is_partial and not is_partial(numbers)
+        )
+        books[found.key] = book
+    session.flush()
+    return books
+
+
+def _pages(
+    session: Session,
+    user_id: int,
+    record: Import,
+    index: types.Index,
+    images: dict[int, str],
+    books: dict[str, Book],
+) -> dict[int, Page]:
+    """Rows for the folder's pages by seq. A repeat of the same page is left out."""
+    pages: dict[int, Page] = {}
+    seen: set[tuple[str, int]] = set()
+    for result in sorted(index.pages, key=lambda r: r.page.seq):
+        source = result.page
+        key = (source.source_sha256, source.source_page)
+        if key in seen:
+            continue
+        seen.add(key)
+        page = session.scalar(
+            select(Page).where(
+                Page.user_id == user_id,
+                Page.source_sha256 == source.source_sha256,
+                Page.source_page == source.source_page,
+            )
+        )
+        if page is None:
+            page = Page(user_id=user_id, source_sha256=key[0], source_page=key[1])
+            session.add(page)
+        book = books.get(result.book_key or "")
+        page.parent = record
+        if not (result.error and page.attribution):
+            page.book_id = book.id if book else None
+            page.attribution = result.attribution.value
+        page.source_name = source.source_name
+        page.seq = source.seq
+        page.image_path = images[source.seq]
+        page.error = result.error
+        if result.analysis:
+            page.kind = result.analysis.kind.value
+            page.printed_page_number = result.analysis.printed_page_number
+        pages[source.seq] = page
+    session.flush()
+    return pages
+
+
+def _apply(tune: Tune, new: types.Tune, pages: dict[int, Page], books: dict[str, Book]) -> None:
+    for name in _READ_FIELDS:
+        if not tune.reviewed and name not in (tune.edited_fields or []):
+            setattr(tune, name, getattr(new, name))
+    book = books.get(new.book_key or "")
+    tune.book = book
+    tune.attribution = new.attribution.value
+    tune.confidence = new.confidence.value
+    tune.flags = list(new.flags)
+    tune.printed_page_number = new.printed_page_number
+    tune.file_path = new.file
+    tune.search_text = search_text(tune.title, tune.alt_titles)
+    tune.segments = [
+        Segment(
+            user_id=tune.user_id,
+            page_id=pages[s.page_seq].id,
+            position=position,
+            x0=s.box.x0,
+            y0=s.box.y0,
+            x1=s.box.x1,
+            y1=s.box.y1,
+        )
+        for position, s in enumerate(new.segments)
+        if s.page_seq in pages
+    ]
+
+
+def _own_identity(session: Session, tune: Tune) -> None:
+    tune.identity = TuneIdentity(
+        user_id=tune.user_id,
+        title=tune.title,
+        search_title=title_key(tune.title),
+        composer=tune.composer,
+        tune_type=tune.tune_type,
+    )
+    session.add(tune)
+
+
+def _delete_unused(session: Session, user_id: int) -> None:
+    for identity in session.scalars(
+        select(TuneIdentity).where(
+            TuneIdentity.user_id == user_id,
+            ~exists().where(Tune.identity_id == TuneIdentity.id),
+        )
+    ):
+        session.delete(identity)
+    for book in session.scalars(
+        select(Book).where(
+            Book.user_id == user_id,
+            ~exists().where(Page.book_id == Book.id),
+            ~exists().where(Tune.book_id == Book.id),
+        )
+    ):
+        session.delete(book)
+
+
+def load_output(
+    session: Session, user_id: int, out_dir: Path, *, replace: bool = False
+) -> LoadReport:
+    """Add or update the folder's contents. The caller commits, or rolls back on error.
+
+    `replace` allows dropping the tunes of files that are no longer in the folder.
+    """
+    root = out_dir.resolve()
+    index, images = _read(root)
+
+    record = session.scalar(
+        select(Import).where(Import.user_id == user_id, Import.root_path == str(root))
+    )
+    if record is None:
+        record = Import(user_id=user_id, root_path=str(root), cost_usd=0)
+        session.add(record)
+    record.cost_usd = index.cost_usd
+    session.flush()
+
+    earlier = set(session.scalars(select(Page.id).where(Page.import_id == record.id)))
+    books = _books(session, user_id, index)
+    pages = _pages(session, user_id, record, index, images, books)
+    current = {p.id for p in pages.values()}
+    gone = earlier - current
+    unread = {p.id for p in pages.values() if p.error}
+    if not replace and session.scalar(select(exists().where(Segment.page_id.in_(gone)))):
+        raise LoadError(
+            f"{root}: this folder was loaded before with files it no longer holds; "
+            "use --replace to remove their tunes, or extract into a new folder"
+        )
+
+    candidates = list(
+        session.scalars(
+            select(Tune)
+            .join(Segment)
+            .where(
+                Tune.user_id == user_id,
+                Segment.position == 0,
+                Segment.page_id.in_(current | gone),
+            )
+            .order_by(Tune.id)
+        )
+    )
+    report = LoadReport()
+    for new in index.tunes:
+        first = pages.get(new.segments[0].page_seq)
+        if first is None:
+            continue  # a repeat of a page already handled
+        tune = _match(new, first.id, candidates)
+        if tune:
+            candidates.remove(tune)
+            report.updated += 1
+        else:
+            tune = Tune(user_id=user_id, edited_fields=[], reviewed=False)
+            report.added += 1
+        _apply(tune, new, pages, books)
+        if tune.identity is None:
+            _own_identity(session, tune)
+
+    written = {t.file for t in index.tunes}
+    for tune in candidates:
+        # Its PDF was removed by the rerun, or the name now holds another tune.
+        if tune.file_path in written or (tune.file_path and not (root / tune.file_path).is_file()):
+            tune.file_path = None
+        page_id = tune.segments[0].page_id
+        if page_id in unread:
+            continue
+        if tune.reviewed or tune.edited_fields or tune.identity_locked:
+            tune.flags = sorted({*tune.flags, _MISSING})
+            report.kept += 1
+        else:
+            session.delete(tune)
+            report.removed += 1
+
+    # Pages no longer in the folder have had their images overwritten or removed.
+    session.flush()
+    for page in session.scalars(select(Page).where(Page.id.in_(gone))):
+        if session.scalar(select(exists().where(Segment.page_id == page.id))):
+            page.image_path = ""
+        else:
+            session.delete(page)
+    session.flush()
+
+    for book in books.values():
+        numbers = list(
+            session.scalars(select(Page.printed_page_number).where(Page.book_id == book.id))
+        )
+        book.is_partial = book.partial_by_hint or is_partial(numbers)
+    _delete_unused(session, user_id)
+    session.flush()
+    return report
