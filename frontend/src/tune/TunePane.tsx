@@ -56,8 +56,13 @@ export function TunePane({ tuneId, search, update }: PaneProps) {
     queryKey: ["tune", tuneId],
     queryFn: () => getJson<TuneDetail>(`/api/tunes/${tuneId}`),
   });
+  const backToResults = () => {
+    const { toList } = history.location.state;
+    if (toList) history.go(-toList);
+    else update({ tune: undefined, stand: undefined }); // opened straight from an address
+  };
   const back = (
-    <button className="back" onClick={() => update({ tune: undefined, stand: undefined })}>
+    <button className="back" onClick={backToResults}>
       Back to results
     </button>
   );
@@ -103,7 +108,7 @@ export function TunePane({ tuneId, search, update }: PaneProps) {
                   <button
                     key={setting.id}
                     aria-pressed={setting.id === tune.id}
-                    onClick={() => update({ tune: setting.id }, { replace: false })}
+                    onClick={() => update({ tune: setting.id })}
                   >
                     {setting.source}
                   </button>

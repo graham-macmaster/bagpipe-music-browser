@@ -21,4 +21,7 @@ declare module "@tanstack/react-router" {
   interface Register {
     router: ReturnType<typeof createAppRouter>;
   }
+  interface HistoryState {
+    toList?: number; // history entries between this one and the result list
+  }
 }

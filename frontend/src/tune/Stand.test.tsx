@@ -144,6 +144,24 @@ describe("music stand", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  it("takes the keyboard, so Space turns the page instead of pressing what is behind", async () => {
+    stubLibrary([tune({ segments: [segment(7), segment(8)] })]);
+    showApp("/?tune=1");
+    const opener = await screen.findByRole("button", { name: "Full screen" });
+    await userEvent.click(opener);
+    const stand = await screen.findByRole("dialog", { name: "Music stand" });
+    await waitFor(() => expect(stand).toHaveFocus());
+    await userEvent.keyboard(" ");
+    expect(counter()).toBe("page 2 of 2");
+    expect(opener.closest("[inert]")).not.toBeNull();
+    expect(screen.getByRole("searchbox").closest("[inert]")).not.toBeNull();
+    expect(stand.closest("[inert]")).toBeNull();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(opener).toHaveFocus();
+    expect(opener.closest("[inert]")).toBeNull();
+  });
+
   it("closes in place when the address opened it directly", async () => {
     stubLibrary([tune()]);
     const { router } = showApp("/?tune=1&stand=true");

@@ -53,6 +53,25 @@ function useFullscreen(element: RefObject<HTMLElement | null>, onLeft: () => voi
   }, [element, onLeft]);
 }
 
+/** Hold the keyboard while open: nothing behind can be focused or pressed. */
+function useModal(element: RefObject<HTMLElement | null>) {
+  const [opener] = useState(() => document.activeElement);
+  useEffect(() => {
+    const covered: Element[] = [];
+    for (let node = element.current; node?.parentElement; node = node.parentElement) {
+      for (const other of node.parentElement.children) {
+        if (other !== node && !other.hasAttribute("inert")) covered.push(other);
+      }
+    }
+    covered.forEach((other) => other.setAttribute("inert", ""));
+    element.current?.focus({ preventScroll: true });
+    return () => {
+      covered.forEach((other) => other.removeAttribute("inert"));
+      if (opener instanceof HTMLElement) opener.focus({ preventScroll: true });
+    };
+  }, [element, opener]);
+}
+
 export function Stand({ segments, onClose }: { segments: Segment[]; onClose: () => void }) {
   const [wanted, setPage] = useState(0);
   const [visible, setVisible] = useState(true);
@@ -63,6 +82,7 @@ export function Stand({ segments, onClose }: { segments: Segment[]; onClose: () 
   const turn = (by: number) => setPage(Math.max(0, Math.min(last, page + by)));
   useWakeLock();
   const root = useRef<HTMLDivElement>(null);
+  useModal(root);
   useFullscreen(root, onClose);
 
   useEffect(() => {
@@ -102,7 +122,7 @@ export function Stand({ segments, onClose }: { segments: Segment[]; onClose: () 
 
   const segment = segments[page];
   return (
-    <div ref={root} className="stand" role="dialog" aria-modal="true" aria-label="Music stand">
+    <div ref={root} tabIndex={-1} className="stand" role="dialog" aria-modal="true" aria-label="Music stand">
       <div
         className="stand-surface"
         data-testid="surface"

@@ -147,3 +147,25 @@ test("sheet music stays black on white in a dark room", async ({ page }) => {
   expect(await colour(".sheet")).toBe("rgb(255, 255, 255)");
   expect(await colour("body")).not.toBe("rgb(255, 255, 255)");
 });
+
+test("the back button works after Back to results", async ({ page, viewport }) => {
+  test.skip(viewport!.width >= 760, "the list stays on screen");
+  await page.goto("about:blank");
+  await page.goto("/");
+  for (const title of ["Exercise 05", "Exercise 06"]) {
+    await row(page, title).click();
+    await page.getByRole("button", { name: "Back to results" }).click();
+    await expect(row(page, title)).toBeVisible();
+  }
+  await page.goBack(); // one press leaves the app; no copies of the list pile up
+  await expect(page).toHaveURL("about:blank");
+});
+
+test("Space turns pages on the music stand", async ({ page }) => {
+  await page.goto("/");
+  await row(page, "A Sample March").click();
+  await page.getByRole("button", { name: "Full screen" }).click();
+  await expect(page.getByTestId("counter")).toHaveText("page 1 of 2");
+  await page.keyboard.press("Space");
+  await expect(page.getByTestId("counter")).toHaveText("page 2 of 2");
+});

@@ -11,14 +11,22 @@ const TYPING_PAUSE = 200;
 export function SearchScreen() {
   const search: AppSearch = useSearch({ strict: false });
   const navigate = useNavigate();
+  const inTune = search.tune !== undefined;
   const update = useCallback(
     (patch: AppSearch, { replace = true } = {}) =>
       void navigate({
         to: "/",
         search: (previous: AppSearch) => ({ ...previous, ...patch }),
         replace,
+        // Each new entry notes how far back the list is, for "Back to results".
+        state: replace
+          ? true
+          : (previous) => ({
+              ...previous,
+              toList: !inTune ? 1 : previous.toList && previous.toList + 1,
+            }),
       }),
-    [navigate],
+    [navigate, inTune],
   );
 
   const address = search.q ?? "";
@@ -61,7 +69,12 @@ export function SearchScreen() {
           choose={(tune) => update({ tune }, { replace: false })}
           clear={() => {
             setText("");
-            void navigate({ to: "/", search: search.tune ? { tune: search.tune } : {} });
+            void navigate({
+              to: "/",
+              search: search.tune ? { tune: search.tune } : {},
+              replace: true,
+              state: true,
+            });
           }}
         />
       </aside>

@@ -73,4 +73,24 @@ describe("tune pane", () => {
     await userEvent.click(screen.getByRole("button", { name: "Back to results" }));
     await waitFor(() => expect(router.state.location.search).toEqual({ q: "fox" }));
   });
+
+  it("goes back through history, so the browser's back button is not left behind", async () => {
+    const first = tune();
+    const second = tune({ id: 2, title: "Ferryman", source: "Loose sheet" });
+    const settings = [first, second];
+    stubLibrary([{ ...first, settings }, { ...second, settings }]);
+    const { router, history } = showApp("/?q=fox");
+    const start = history.length;
+    await userEvent.click(await screen.findByRole("button", { name: /Row Foxhunter/ }));
+    await heading("Foxhunter");
+    await userEvent.click(screen.getByRole("button", { name: "Loose sheet" }));
+    await heading("Ferryman");
+    // Another row while a tune is open (wide screens), then all the way back.
+    await userEvent.click(screen.getByRole("button", { name: /Row Foxhunter/ }));
+    await heading("Foxhunter");
+    await userEvent.click(screen.getByRole("button", { name: "Back to results" }));
+    await waitFor(() => expect(router.state.location.search).toEqual({ q: "fox" }));
+    expect(history.location.state.__TSR_index).toBe(0);
+    expect(history.length).toBe(start + 2);
+  });
 });
