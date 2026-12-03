@@ -22,23 +22,33 @@ export function cropStyle([x0, y0, x1, y1]: Rect, [width, height]: [number, numb
 
 export const imageUrl = (page: number) => `/api/pages/${page}/image`;
 
-function Sheet({ segment, mode, label }: { segment: Segment; mode: Mode; label: string }) {
+export function SheetMissing() {
+  return (
+    <p className="notice" role="alert">
+      {MISSING}
+    </p>
+  );
+}
+
+/** `fit` sizes a cropped sheet to be seen whole within its container. */
+export function Sheet(props: { segment: Segment; mode: Mode; label: string; fit?: boolean }) {
+  const { segment, mode, label, fit } = props;
   const [failed, setFailed] = useState(false);
   const { crop, size, box } = segment;
-  if (failed || !crop || !size) {
-    return (
-      <p className="notice" role="alert">
-        {MISSING}
-      </p>
-    );
-  }
+  if (failed || !crop || !size) return <SheetMissing />;
   const image = (style?: object) => (
     <img src={imageUrl(segment.page_id)} alt={label} style={style} onError={() => setFailed(true)} />
   );
   if (mode === "tune") {
     const style = cropStyle(crop, size);
     return (
-      <div className="sheet crop" style={{ aspectRatio: style.ratio }}>
+      <div
+        className="sheet crop"
+        style={{
+          aspectRatio: style.ratio,
+          width: fit ? `min(100cqw, ${style.ratio * 100}cqh)` : undefined,
+        }}
+      >
         {image(style.image)}
       </div>
     );
@@ -64,13 +74,7 @@ function Sheet({ segment, mode, label }: { segment: Segment; mode: Mode; label: 
 export type Mode = "tune" | "page";
 
 export function SheetView({ segments, mode }: { segments: Segment[]; mode: Mode }) {
-  if (segments.length === 0) {
-    return (
-      <p className="notice" role="alert">
-        {MISSING}
-      </p>
-    );
-  }
+  if (segments.length === 0) return <SheetMissing />;
   return (
     <div className="sheets">
       {segments.map((segment, index) => (

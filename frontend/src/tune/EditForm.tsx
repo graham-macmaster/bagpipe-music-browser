@@ -5,7 +5,6 @@ import { type FormEvent, useRef, useState } from "react";
 import { send } from "../api/client";
 import type { TuneDetail, TunePatch } from "../api/types";
 import { typeName } from "../format";
-import type { AppSearch } from "../search/params";
 
 /** extraction.types.TuneType */
 const TYPES = [
@@ -75,8 +74,8 @@ export function EditForm(props: { tune: TuneDetail; onDone: () => void }) {
 
   useBlocker({
     shouldBlockFn: ({ current, next }) => {
-      const from = current.search as AppSearch;
-      const to = next.search as AppSearch;
+      const from = current.search;
+      const to = next.search;
       const leaving = from.tune !== to.tune || current.pathname !== next.pathname;
       return dirty && leaving && !window.confirm("Leave without saving your changes?");
     },

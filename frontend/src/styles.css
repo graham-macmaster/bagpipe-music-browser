@@ -320,3 +320,62 @@ button:disabled {
   width: 1.25rem;
   min-height: 1.25rem;
 }
+
+.stand {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  background: #fff;
+  color: #000;
+  color-scheme: light;
+  visibility: visible;
+}
+.stand-surface {
+  position: absolute;
+  top: env(safe-area-inset-top);
+  right: env(safe-area-inset-right);
+  bottom: env(safe-area-inset-bottom);
+  left: env(safe-area-inset-left);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  container-type: size;
+  touch-action: pinch-zoom;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.stand-surface .sheet {
+  flex: none;
+  max-width: none;
+  margin: 0;
+}
+.stand-surface img {
+  pointer-events: none;
+}
+.stand-controls {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + 0.5rem);
+  left: calc(env(safe-area-inset-left) + 0.5rem);
+  right: calc(env(safe-area-inset-right) + 0.5rem);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  pointer-events: none;
+  transition: opacity 0.4s;
+}
+.stand-controls > * {
+  border-radius: 8px;
+  background: rgb(20 20 22 / 80%);
+  color: #fff;
+  pointer-events: auto;
+}
+.stand-controls span {
+  padding: 0.5rem 0.75rem;
+}
+.stand-controls[data-visible="false"] {
+  opacity: 0;
+}
+.stand-controls[data-visible="false"] > * {
+  pointer-events: none;
+}

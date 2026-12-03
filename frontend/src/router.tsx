@@ -16,3 +16,9 @@ function NotFound() {
 export function createAppRouter(history?: RouterHistory) {
   return createRouter({ routeTree: root, history, defaultNotFoundComponent: NotFound });
 }
+
+declare module "@tanstack/react-router" {
+  interface Register {
+    router: ReturnType<typeof createAppRouter>;
+  }
+}

@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRouter } from "@tanstack/react-router";
+import { useCallback, useRef, useState } from "react";
 
 import { ApiError, getJson } from "../api/client";
 import type { TuneDetail } from "../api/types";
@@ -7,6 +8,7 @@ import { typeName } from "../format";
 import type { AppSearch } from "../search/params";
 import { EditForm } from "./EditForm";
 import { type Mode, SheetView } from "./SheetView";
+import { Stand } from "./Stand";
 
 export interface PaneProps {
   tuneId: number;
@@ -36,9 +38,20 @@ function Facts({ tune }: { tune: TuneDetail }) {
   );
 }
 
-export function TunePane({ tuneId, update }: PaneProps) {
+export function TunePane({ tuneId, search, update }: PaneProps) {
   const [mode, setMode] = useState<Mode>("tune");
   const [editing, setEditing] = useState(false);
+  const history = useRouter().history;
+  const opened = useRef(false); // whether the stand added a history entry
+  const openStand = () => {
+    opened.current = true;
+    update({ stand: true }, { replace: false });
+  };
+  const closeStand = useCallback(() => {
+    if (opened.current) history.back();
+    else update({ stand: undefined });
+    opened.current = false;
+  }, [history, update]);
   const query = useQuery({
     queryKey: ["tune", tuneId],
     queryFn: () => getJson<TuneDetail>(`/api/tunes/${tuneId}`),
@@ -101,6 +114,7 @@ export function TunePane({ tuneId, update }: PaneProps) {
               {toggle("tune", "Just the tune")}
               {toggle("page", "Whole page")}
               <button onClick={() => setEditing(true)}>Edit details</button>
+              <button onClick={openStand}>Full screen</button>
               {tune.pdf_available && (
                 <a className="button" href={`/api/tunes/${tune.id}/pdf`} target="_blank">
                   Open PDF
@@ -111,6 +125,7 @@ export function TunePane({ tuneId, update }: PaneProps) {
         )}
       </header>
       <SheetView segments={tune.segments} mode={mode} />
+      {search.stand && !editing && <Stand segments={tune.segments} onClose={closeStand} />}
     </article>
   );
 }
