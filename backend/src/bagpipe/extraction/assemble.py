@@ -102,6 +102,7 @@ def _tune(number: int, draft: _Draft) -> Tune:
         id=f"t{number:04d}",
         segments=[Segment(page_seq=p.page.seq, box=r.box) for p, r in draft.parts],
         title=title,
+        alt_titles=list(dict.fromkeys(t for r in regions for t in r.alt_titles)),
         composer=next((r.composer for r in regions if r.composer), None),
         arranger=next((r.arranger for r in regions if r.arranger), None),
         tune_type=next((r.tune_type for r in regions if r.tune_type), None),

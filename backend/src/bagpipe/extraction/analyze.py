@@ -54,6 +54,8 @@ tunes: one entry per tune, top to bottom. Empty for pages without music.
   covering the whole tune, from its title through its last staff, including
   composer lines and part endings.
 - title, composer, arranger: as printed. Leave "continued" out of a title.
+- alt_titles: other titles printed for the same tune, such as a translation or
+  subtitle in brackets under the title. Not dedications, notes or section headings.
 - tune_type: march, retreat_march, strathspey, reel, jig, hornpipe, slow_air,
   piobaireachd, waltz, polka or other.
 - time_signature: such as 2/4, 6/8, 3/4, 4/4 or 9/8. Write C as 4/4 and cut
@@ -86,6 +88,7 @@ class _PixelBox(Model):
 class _WireRegion(Model):
     box: _PixelBox
     title: str | None
+    alt_titles: list[str]
     composer: str | None
     arranger: str | None
     tune_type: TuneType | None

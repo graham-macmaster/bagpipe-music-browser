@@ -1,3 +1,4 @@
+import hashlib
 from pathlib import Path
 
 import pytest
@@ -78,3 +79,9 @@ def test_oversized_pages_are_capped(tmp_path: Path, name: str) -> None:
         Image.new("RGB", (4500, 6000), "white").save(tmp_path / name)
     [page] = ingest([tmp_path / name], tmp_path / "out")
     assert max(load(page.image_path).size) == 5000
+
+
+def test_pages_record_which_file_they_came_from(two_page_pdf: Path, tmp_path: Path) -> None:
+    pages = ingest([two_page_pdf], tmp_path / "out")
+    digest = hashlib.sha256(two_page_pdf.read_bytes()).hexdigest()
+    assert [p.source_sha256 for p in pages] == [digest, digest]

@@ -164,3 +164,11 @@ def test_a_guessed_type_does_not_split_a_tune_with_the_same_time_signature() -> 
         ]
     )
     assert joined.tune_type is TuneType.MARCH
+
+
+def test_alternate_titles_are_kept_once() -> None:
+    subtitle = ["Lament for Roderick MacDonald"]
+    first = region("Cumha").model_copy(update={"alt_titles": subtitle})
+    second = region(None, from_prev=True).model_copy(update={"alt_titles": subtitle})
+    [tune] = assemble_tunes([page(1, tunes=[first]), page(2, tunes=[second])])
+    assert tune.alt_titles == subtitle

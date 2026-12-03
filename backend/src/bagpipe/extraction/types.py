@@ -56,6 +56,7 @@ class Box(Model):
 class TuneRegion(Model):
     box: Box
     title: str | None
+    alt_titles: list[str] = []
     composer: str | None
     arranger: str | None
     tune_type: TuneType | None
@@ -84,6 +85,7 @@ class Page(Model):
     source_name: str
     source_page: int
     image_path: Path
+    source_sha256: str = ""
 
 
 class Book(Model):
@@ -111,6 +113,7 @@ class Tune(Model):
     id: str
     segments: list[Segment]
     title: str
+    alt_titles: list[str] = []
     composer: str | None
     arranger: str | None
     tune_type: TuneType | None

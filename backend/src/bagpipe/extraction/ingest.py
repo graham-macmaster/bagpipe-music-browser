@@ -1,5 +1,6 @@
 """Turn source PDFs and photos into one upright RGB image per page."""
 
+import hashlib
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -111,6 +112,8 @@ def ingest(sources: list[Path], out_dir: Path) -> list[Page]:
     pages: list[Page] = []
     for path in files:
         with _reading(path):
+            with path.open("rb") as source:
+                digest = hashlib.file_digest(source, "sha256").hexdigest()
             for source_page, image in enumerate(_render(path), start=1):
                 seq = len(pages) + 1
                 image_path = out_dir / f"{seq:04d}.png"
@@ -121,6 +124,7 @@ def ingest(sources: list[Path], out_dir: Path) -> list[Page]:
                         source_name=path.name,
                         source_page=source_page,
                         image_path=image_path,
+                        source_sha256=digest,
                     )
                 )
     return pages

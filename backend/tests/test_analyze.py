@@ -25,6 +25,7 @@ def reply(
     region = {
         "box": dict(zip(("x0", "y0", "x1", "y1"), box, strict=True)),
         "title": "The Barren Rocks of Aden",
+        "alt_titles": [],
         "composer": None,
         "arranger": None,
         "tune_type": "march",
@@ -167,3 +168,12 @@ def test_bad_credentials_are_not_treated_as_a_bad_page(page_jpeg: Path) -> None:
     client = FakeClient([api_error(anthropic.AuthenticationError, 401)])
     with pytest.raises(anthropic.AuthenticationError):
         analyzer(client).analyze(page_jpeg)
+
+
+def test_schema_asks_for_alternate_titles(page_jpeg: Path) -> None:
+    client = FakeClient([reply()])
+    analyzer(client).analyze(page_jpeg)
+    call = client.calls[0]
+    schema = call["output_config"]["format"]["schema"]
+    assert "alt_titles" in schema["$defs"]["_WireRegion"]["required"]
+    assert "alt_titles:" in call["messages"][0]["content"][1]["text"]
