@@ -96,8 +96,10 @@ class Tune(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = _user()
     identity_id: Mapped[int] = mapped_column(ForeignKey("tune_identities.id"), index=True)
+    import_id: Mapped[int] = mapped_column(ForeignKey("imports.id", ondelete="CASCADE"))
     book_id: Mapped[int | None] = mapped_column(ForeignKey("books.id", ondelete="SET NULL"))
     title: Mapped[str]
+    read_title: Mapped[str]  # as last read, whatever a person has renamed it to
     alt_titles: Mapped[list[str]]
     composer: Mapped[str | None]
     arranger: Mapped[str | None]
@@ -116,6 +118,7 @@ class Tune(Base):
 
     identity: Mapped[TuneIdentity] = relationship()
     book: Mapped[Book | None] = relationship()
+    parent: Mapped[Import] = relationship()  # the folder holding file_path
     segments: Mapped[list["Segment"]] = relationship(
         order_by="Segment.position", cascade="all, delete-orphan"
     )

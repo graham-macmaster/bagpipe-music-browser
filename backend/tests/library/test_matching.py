@@ -35,6 +35,13 @@ def test_a_title_that_is_only_the_is_kept() -> None:
         ("M. MacFarlane", "MacFarlane", True),
         ("N. MacLean", "M. MacLean", False),
         ("Ann Gray", "Michael Grey", False),
+        ("Pipe-Major G.S. McLennan", "G.S. McLennan", True),
+        ("P.M. G.S. McLennan", "G.S. McLennan", True),
+        ("Pipe Major G. S. McLennan, M.B.E.", "G.S. McLennan", True),
+        ("G.S. McLennan (1883-1929)", "G.S. McLennan", True),
+        ("Sgt. G. McLennan", "G.S. McLennan", True),
+        ("Lt. Col. G. McLennan, BEM", "G.S. McLennan", True),
+        ("arr. G.S. McLennan", "G.S. McLennan", True),
     ],
 )
 def test_composers(a: str | None, b: str | None, same: bool) -> None:

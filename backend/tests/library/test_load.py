@@ -170,3 +170,62 @@ def test_damaged_folder_loads_nothing(
         load_output(session, user_id, out)
     assert session.scalar(select(func.count()).select_from(Tune)) == 0
     assert session.scalar(select(func.count()).select_from(Page)) == 0
+
+
+def test_naming_an_untitled_tune_survives_reload(
+    session: Session, user_id: int, tmp_path: Path
+) -> None:
+    def reading() -> Path:
+        tunes = [T("Untitled (page 1)"), T("Untitled (page 1)", y=0.5)]
+        return make_output(tmp_path / "o", tunes)
+
+    load(session, user_id, reading())
+    top, bottom = rows(session, user_id)
+    top.title, top.parts, top.edited_fields = "Real Name", 4, ["title", "parts"]
+    session.commit()
+    report = load(session, user_id, reading())
+    assert (report.added, report.updated, report.kept) == (0, 2, 0)
+    assert [t.id for t in rows(session, user_id)] == [top.id, bottom.id]
+    assert (top.title, top.parts, top.segments[0].y0) == ("Real Name", 4, 0.1)
+    assert top.file_path is not None and "t0001" in top.file_path
+
+
+def test_a_corrected_title_still_matches_when_the_box_moves(
+    session: Session, user_id: int, tmp_path: Path
+) -> None:
+    load(session, user_id, make_output(tmp_path / "o", [T("Misread")]))
+    [tune] = rows(session, user_id)
+    tune.title, tune.edited_fields = "Corrected", ["title"]
+    session.commit()
+    report = load(session, user_id, make_output(tmp_path / "o", [T("Misread", y=0.6)]))
+    assert (report.added, report.updated, report.kept) == (0, 1, 0)
+    assert rows(session, user_id)[0].title == "Corrected"
+
+
+def test_a_failed_read_elsewhere_leaves_the_good_copy_alone(
+    session: Session, user_id: int, tmp_path: Path
+) -> None:
+    source = {1: "x.jpg"}
+    good = make_output(tmp_path / "a", [T("A")], sources=source)
+    load(session, user_id, good)
+    load(session, user_id, make_output(tmp_path / "b", [], pages=1, sources=source, failed=(1,)))
+    [tune] = rows(session, user_id)
+    assert tune.file_path is not None
+    assert tune.parent.root_path == str(good.resolve())
+    assert tune.segments[0].page.parent.root_path == str(good.resolve())
+
+
+def test_an_edited_tune_missing_from_another_folder_keeps_its_file(
+    session: Session, user_id: int, tmp_path: Path
+) -> None:
+    source = {1: "x.jpg"}
+    good = make_output(tmp_path / "a", [T("A"), T("B", y=0.5)], sources=source)
+    load(session, user_id, good)
+    second = rows(session, user_id)[1]
+    second.parts, second.edited_fields = 4, ["parts"]
+    session.commit()
+    load(session, user_id, make_output(tmp_path / "b", [T("A")], sources=source))
+    first, second = rows(session, user_id)
+    assert first.parent.root_path == str((tmp_path / "b").resolve())
+    assert second.parent.root_path == str(good.resolve())
+    assert second.file_path is not None and (good / second.file_path).is_file()

@@ -167,7 +167,10 @@ def normalize(image: Image.Image) -> Image.Image:
 
 def normalize_page(page: Page, out_dir: Path) -> Page:
     out_dir.mkdir(parents=True, exist_ok=True)
-    path = out_dir / f"{page.seq:04d}.jpg"
+    # Named by content: a later run into the same folder must not overwrite another page.
+    digest = page.source_sha256[:16]
+    name = f"{digest}-{page.source_page}" if digest else f"{page.seq:04d}"
+    path = out_dir / f"{name}.jpg"
     try:
         with Image.open(page.image_path) as image:
             normalize(image).save(path, quality=92)

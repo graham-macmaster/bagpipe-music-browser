@@ -7,22 +7,33 @@ anything merely similar is suggested for a person to decide.
 from sqlalchemy import delete, exists, func, or_, select
 from sqlalchemy.orm import Session
 
-from bagpipe.library.matching import composers_compatible, title_key, types_compatible
+from bagpipe.library.matching import (
+    composers_compatible,
+    is_anyone,
+    title_key,
+    types_compatible,
+)
 from bagpipe.library.models import IdentitySuggestion, Tune, TuneIdentity
 
 _SIMILAR = 0.6
 _UNTITLED = "Untitled (page"
 
 
-def _nameless(title: str) -> bool:
+def nameless(title: str) -> bool:
     return title.startswith(_UNTITLED) or not title_key(title)
 
 
-def _matches(tune: Tune, identity: TuneIdentity) -> bool:
-    return (
-        identity.search_title == title_key(tune.title)
-        and composers_compatible(tune.composer, identity.composer)
-        and types_compatible(tune.tune_type, identity.tune_type)
+def _matches(session: Session, tune: Tune, identity: TuneIdentity) -> bool:
+    """Agreement with every member: a vague one must not admit everyone."""
+    if identity.search_title != title_key(tune.title):
+        return False
+    members = session.scalars(
+        select(Tune).where(Tune.identity_id == identity.id, Tune.id.is_distinct_from(tune.id))
+    )
+    return all(
+        composers_compatible(tune.composer, other.composer)
+        and types_compatible(tune.tune_type, other.tune_type)
+        for other in members
     )
 
 
@@ -47,7 +58,9 @@ def refresh_identity(session: Session, identity_id: int) -> None:
     else:
         identity.title = members[0].title
         identity.search_title = title_key(members[0].title)
-        identity.composer = next((t.composer for t in members if t.composer), None)
+        composers = [t.composer for t in members if t.composer]
+        named = (c for c in composers if not is_anyone(c))
+        identity.composer = next(named, composers[0] if composers else None)
         identity.tune_type = next((t.tune_type for t in members if t.tune_type), None)
     session.flush()
 
@@ -82,7 +95,7 @@ def _suggest(session: Session, tune: Tune) -> None:
             IdentitySuggestion.tune_id == tune.id, ~IdentitySuggestion.dismissed
         )
     )
-    if _nameless(tune.title):
+    if nameless(tune.title):
         return
     dismissed = set(
         session.scalars(
@@ -105,8 +118,8 @@ def link_tune(session: Session, tune: Tune) -> None:
     with session.no_autoflush:
         current = session.get(TuneIdentity, previous) if previous else None
         shared = current is not None and _shared(session, tune)
-        target = current if current and shared and _matches(tune, current) else None
-        if target is None and not _nameless(tune.title):
+        target = current if current and shared and _matches(session, tune, current) else None
+        if target is None and not nameless(tune.title):
             candidates = session.scalars(
                 select(TuneIdentity)
                 .where(
@@ -115,7 +128,9 @@ def link_tune(session: Session, tune: Tune) -> None:
                 )
                 .order_by(TuneIdentity.id)
             )
-            target = next((i for i in candidates if i.id != previous and _matches(tune, i)), None)
+            target = next(
+                (i for i in candidates if i.id != previous and _matches(session, tune, i)), None
+            )
     if target is None:
         # A group of one simply follows its tune.
         target = current if current and not shared else _new_identity(tune)

@@ -130,3 +130,21 @@ def test_cannot_touch_another_users_rows(session: Session, user_id: int, tmp_pat
         set_identity(session, other.id, mine.id, None)
     with pytest.raises(LookupError):
         dismiss_suggestion(session, other.id, suggestion.id)
+
+
+@pytest.mark.parametrize(
+    "composers,groups",
+    [
+        (["Traditional", "Ann Gray", "Michael Grey"], 2),
+        (["MacLean", "N. MacLean", "M. MacLean"], 2),
+    ],
+)
+def test_a_vague_first_composer_does_not_admit_everyone(
+    session: Session, user_id: int, tmp_path: Path, composers: list[str], groups: int
+) -> None:
+    for n, composer in enumerate(composers):
+        add(session, user_id, tmp_path, f"s{n}", T("Lament", composer=composer))
+    ids = [t.identity_id for t in rows(session, user_id)]
+    assert ids[0] == ids[1] != ids[2]
+    assert len(identities(session)) == groups
+    assert identities(session)[0].composer in ("Ann Gray", "MacLean")

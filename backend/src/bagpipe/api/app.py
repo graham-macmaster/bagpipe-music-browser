@@ -152,11 +152,8 @@ def create_app(engine: Engine) -> FastAPI:
     @app.get("/api/tunes/{tune_id}/pdf")
     def pdf(session: Db, tune_id: Id) -> FileResponse:
         found = own_tune(session, user_id, tune_id)
-        if not found.segments:
-            raise HTTPException(404, "file is no longer available")
-        root = found.segments[0].page.parent.root_path
         return _served(
-            root,
+            found.parent.root_path,
             found.file_path,
             media_type="application/pdf",
             filename=f"{found.title}.pdf",

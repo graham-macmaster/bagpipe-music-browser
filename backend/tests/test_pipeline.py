@@ -82,3 +82,14 @@ def test_identical_pages_are_paid_for_once(tmp_path: Path) -> None:
     index = run_pipeline([tmp_path / "a.png", tmp_path / "b.png"], tmp_path / "w", analyzer)
     assert analyzer.calls == 1
     assert index.cost_usd == pytest.approx(0.05)
+
+
+def test_page_images_are_named_by_content(tmp_path: Path) -> None:
+    """A later run into the same folder must not overwrite another page's image."""
+    for name, colour in (("a.png", "white"), ("b.png", "gray")):
+        Image.new("RGB", (100, 100), colour).save(tmp_path / name)
+    first = run_pipeline([tmp_path / "a.png"], tmp_path / "w", FakeAnalyzer())
+    image = first.pages[0].page.image_path
+    before = image.read_bytes()
+    run_pipeline([tmp_path / "b.png", tmp_path / "a.png"], tmp_path / "w", FakeAnalyzer())
+    assert image.read_bytes() == before

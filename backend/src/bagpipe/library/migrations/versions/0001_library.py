@@ -86,8 +86,10 @@ def upgrade() -> None:
         sa.Column("id", sa.Integer(), nullable=False),
         sa.Column("user_id", sa.Integer(), nullable=False),
         sa.Column("identity_id", sa.Integer(), nullable=False),
+        sa.Column("import_id", sa.Integer(), nullable=False),
         sa.Column("book_id", sa.Integer(), nullable=True),
         sa.Column("title", sa.Text(), nullable=False),
+        sa.Column("read_title", sa.Text(), nullable=False),
         sa.Column("alt_titles", postgresql.ARRAY(sa.String()), nullable=False),
         sa.Column("composer", sa.Text(), nullable=True),
         sa.Column("arranger", sa.Text(), nullable=True),
@@ -103,6 +105,7 @@ def upgrade() -> None:
         sa.Column("reviewed", sa.Boolean(), nullable=False),
         sa.Column("edited_fields", postgresql.ARRAY(sa.String()), nullable=False),
         sa.Column("identity_locked", sa.Boolean(), nullable=False),
+        sa.ForeignKeyConstraint(["import_id"], ["imports.id"], ondelete="CASCADE"),
         sa.ForeignKeyConstraint(["book_id"], ["books.id"], ondelete="SET NULL"),
         sa.ForeignKeyConstraint(
             ["identity_id"],

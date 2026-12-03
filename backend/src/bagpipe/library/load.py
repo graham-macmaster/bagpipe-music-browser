@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from bagpipe.extraction import types
 from bagpipe.extraction.books import is_partial
-from bagpipe.library.identity import link_tune
+from bagpipe.library.identity import link_tune, nameless
 from bagpipe.library.matching import search_text, title_key
 from bagpipe.library.models import Book, Import, Page, Segment, Tune, TuneIdentity
 
@@ -75,14 +75,31 @@ def _overlap(box: types.Box, segment: Segment) -> float:
     return shared / union
 
 
-def _match(new: types.Tune, page_id: int, candidates: list[Tune]) -> Tune | None:
-    here = [t for t in candidates if t.segments and t.segments[0].page_id == page_id]
-    for tune in here:
-        if title_key(tune.title) == title_key(new.title):
-            return tune
-    scored = [(_overlap(new.segments[0].box, t.segments[0]), t) for t in here]
-    best = max(scored, key=lambda pair: pair[0], default=None)
-    return best[1] if best and best[0] >= _MIN_OVERLAP else None
+def _pair(
+    tunes: list[types.Tune], pages: dict[int, Page], candidates: list[Tune]
+) -> dict[str, Tune]:
+    """Which existing row each tune just read is, by place on the page first.
+
+    Titles only choose between places, or find a tune whose box moved, and are
+    compared as read, so that a person's renaming changes nothing.
+    """
+    options: list[tuple[tuple[bool, bool, float], str, Tune]] = []
+    for new in tunes:
+        first = pages.get(new.segments[0].page_seq)
+        for tune in candidates:
+            if first is None or tune.segments[0].page_id != first.id:
+                continue
+            overlap = _overlap(new.segments[0].box, tune.segments[0])
+            same = not nameless(new.title) and title_key(tune.read_title) == title_key(new.title)
+            if overlap >= _MIN_OVERLAP or same:
+                options.append(((overlap >= _MIN_OVERLAP, same, overlap), new.id, tune))
+    pairs: dict[str, Tune] = {}
+    taken: set[int] = set()
+    for _, new_id, tune in sorted(options, key=lambda option: option[0], reverse=True):
+        if new_id not in pairs and tune.id not in taken:
+            pairs[new_id] = tune
+            taken.add(tune.id)
+    return pairs
 
 
 def _books(session: Session, user_id: int, index: types.Index) -> dict[str, Book]:
@@ -141,6 +158,9 @@ def _pages(
         if page is None:
             page = Page(user_id=user_id, source_sha256=key[0], source_page=key[1])
             session.add(page)
+        if result.error and page.id is not None and page.import_id != record.id:
+            pages[source.seq] = page  # another folder holds a good copy
+            continue
         book = books.get(result.book_key or "")
         page.parent = record
         if not (result.error and page.attribution):
@@ -164,6 +184,7 @@ def _apply(tune: Tune, new: types.Tune, pages: dict[int, Page], books: dict[str,
             setattr(tune, name, getattr(new, name))
     book = books.get(new.book_key or "")
     tune.book = book
+    tune.read_title = new.title
     tune.attribution = new.attribution.value
     tune.confidence = new.confidence.value
     tune.flags = list(new.flags)
@@ -227,7 +248,7 @@ def load_output(
     pages = _pages(session, user_id, record, index, images, books)
     current = {p.id for p in pages.values()}
     gone = earlier - current
-    unread = {p.id for p in pages.values() if p.error}
+    unread = {pages[r.page.seq].id for r in index.pages if r.error and r.page.seq in pages}
     if not replace and session.scalar(select(exists().where(Segment.page_id.in_(gone)))):
         raise LoadError(
             f"{root}: this folder was loaded before with files it no longer holds; "
@@ -247,17 +268,19 @@ def load_output(
         )
     )
     report = LoadReport()
+    pairs = _pair(index.tunes, pages, candidates)
     for new in index.tunes:
         first = pages.get(new.segments[0].page_seq)
         if first is None:
             continue  # a repeat of a page already handled
-        tune = _match(new, first.id, candidates)
+        tune = pairs.get(new.id)
         if tune:
             candidates.remove(tune)
             report.updated += 1
         else:
             tune = Tune(user_id=user_id, edited_fields=[], reviewed=False)
             report.added += 1
+        tune.parent = record
         _apply(tune, new, pages, books)
         if tune.identity_locked:
             session.flush()
@@ -267,7 +290,9 @@ def load_output(
     written = {t.file for t in index.tunes}
     for tune in candidates:
         # Its PDF was removed by the rerun, or the name now holds another tune.
-        if tune.file_path in written or (tune.file_path and not (root / tune.file_path).is_file()):
+        rewritten = tune.import_id == record.id and tune.file_path in written
+        folder = Path(tune.parent.root_path)
+        if rewritten or (tune.file_path and not (folder / tune.file_path).is_file()):
             tune.file_path = None
         page_id = tune.segments[0].page_id
         if page_id in unread:
