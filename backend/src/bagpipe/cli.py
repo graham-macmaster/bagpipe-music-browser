@@ -5,9 +5,11 @@ import sys
 from pathlib import Path
 
 import anthropic
+import uvicorn
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
+from bagpipe.api.app import create_app
 from bagpipe.extraction.analyze import PageAnalyzer
 from bagpipe.extraction.books import SourceHint
 from bagpipe.extraction.cost import estimate_cost
@@ -46,6 +48,8 @@ def _parser() -> argparse.ArgumentParser:
         action="store_true",
         help="remove tunes of files the folder no longer holds",
     )
+    serve = commands.add_parser("serve", help="serve the library API on this machine")
+    serve.add_argument("--port", type=int, default=8000)
     return parser
 
 
@@ -116,11 +120,25 @@ def _load(args: argparse.Namespace) -> int:
     return 0
 
 
+def _serve(args: argparse.Namespace) -> int:
+    url = database_url()
+    try:
+        migrate(url)
+        app = create_app(make_engine(url))
+    except OperationalError:
+        return _fail("cannot reach the database; is `docker compose up -d` running?")
+    # No sign-in yet: never listen beyond this machine.
+    uvicorn.run(app, host="127.0.0.1", port=args.port)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
         if args.command == "load":
             return _load(args)
+        if args.command == "serve":
+            return _serve(args)
         return _extract(args)
     except (IngestError, BudgetExceeded) as error:
         return _fail(str(error))

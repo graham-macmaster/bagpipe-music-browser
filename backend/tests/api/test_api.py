@@ -1,0 +1,169 @@
+from collections.abc import Iterator
+from dataclasses import dataclass
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import Engine, select
+from sqlalchemy.orm import Session
+
+from bagpipe.api.app import create_app
+from bagpipe.library.db import local_user, make_engine, migrate
+from bagpipe.library.models import Page, Tune, User
+from tests.library.outputs import T, load, make_output
+
+
+@dataclass
+class Api:
+    client: TestClient
+    engine: Engine
+    tunes: list[int]
+    folder: Path
+
+
+@pytest.fixture
+def api(fresh_database: str, tmp_path: Path) -> Iterator[Api]:
+    migrate(fresh_database)
+    engine = make_engine(fresh_database)
+    out = make_output(
+        tmp_path / "o",
+        [T("Pitnacree Ferryman", tune_type="march", composer="Ann Gray")],
+        sources={1: "a.jpg"},
+        book="Guards",
+        printed={1: "35"},
+    )
+    second = make_output(tmp_path / "p", [T("Pitnacree Ferrymen")], sources={1: "b.jpg"})
+    with Session(engine) as session:
+        user = local_user(session)
+        load(session, user, out)
+        load(session, user, second)
+        tunes = list(session.scalars(select(Tune.id).order_by(Tune.id)))
+    with TestClient(create_app(engine), base_url="http://localhost") as client:
+        yield Api(client, engine, tunes, out)
+    engine.dispose()
+
+
+def test_search_returns_groups_with_sources(api: Api) -> None:
+    body = api.client.get("/api/search", params={"q": "ferryman", "tune_type": "march"}).json()
+    assert body["total"] == 1
+    [result] = body["results"]
+    assert (result["title"], result["setting_count"]) == ("Pitnacree Ferryman", 1)
+    assert result["settings"][0]["source"] == "Guards, p. 35 (partial copy)"
+    loose = api.client.get("/api/search", params={"source": "loose"}).json()
+    assert loose["results"][0]["settings"][0]["source"] == "Loose sheet"
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"limit": 0},
+        {"limit": 201},
+        {"offset": -1},
+        {"offset": 10**30},
+        {"parts": "many"},
+        {"book_id": 10**30},
+        {"q": "a\x00"},
+        {"composer": "\x00"},
+        {"source": "elsewhere"},
+        {"nonsense": "1"},
+    ],
+)
+def test_bad_search_values_are_422(api: Api, params: dict[str, str]) -> None:
+    assert api.client.get("/api/search", params=params).status_code == 422
+
+
+def test_facets_and_books(api: Api) -> None:
+    assert api.client.get("/api/facets").json()["composers"] == ["Ann Gray"]
+    [book] = api.client.get("/api/books").json()
+    assert (book["title"], book["is_partial"], book["pages"]) == ("Guards", True, ["35"])
+
+
+def test_tune_detail_has_segments_and_suggestions(api: Api) -> None:
+    body = api.client.get(f"/api/tunes/{api.tunes[1]}").json()
+    assert body["segments"][0]["box"] == pytest.approx([0.1, 0.1, 0.9, 0.3])
+    [suggestion] = body["suggestions"]
+    assert suggestion["title"] == "Pitnacree Ferryman"
+    assert api.client.delete(f"/api/suggestions/{suggestion['id']}").status_code == 204
+    assert api.client.get(f"/api/tunes/{api.tunes[1]}").json()["suggestions"] == []
+
+
+def test_patch_changes_only_what_is_sent_and_persists(api: Api) -> None:
+    url = f"/api/tunes/{api.tunes[0]}"
+    assert api.client.patch(url, json={"parts": 4}).status_code == 200
+    body = api.client.get(url).json()
+    assert (body["parts"], body["composer"]) == (4, "Ann Gray")
+    assert api.client.patch(url, json={"composer": None}).json()["composer"] is None
+
+
+@pytest.mark.parametrize(
+    "body",
+    [{"parts": 0}, {"parts": True}, {"title": ""}, {"tune_type": "x"}, {"identity_id": 1}],
+)
+def test_bad_edits_are_422(api: Api, body: dict[str, object]) -> None:
+    assert api.client.patch(f"/api/tunes/{api.tunes[0]}", json=body).status_code == 422
+
+
+def test_grouping_by_hand(api: Api) -> None:
+    first = api.client.get(f"/api/tunes/{api.tunes[0]}").json()
+    url = f"/api/tunes/{api.tunes[1]}/identity"
+    joined = api.client.put(url, json={"identity_id": first["identity_id"]}).json()
+    assert joined["identity_id"] == first["identity_id"]
+    split = api.client.put(url, json={"identity_id": None}).json()
+    assert split["identity_id"] != first["identity_id"]
+    assert api.client.put(url, json={"identity_id": 999999}).status_code == 404
+    assert api.client.put(url, json={}).status_code == 422
+
+
+def test_pdf_and_page_image_are_served_privately(api: Api) -> None:
+    detail = api.client.get(f"/api/tunes/{api.tunes[0]}").json()
+    pdf = api.client.get(f"/api/tunes/{api.tunes[0]}/pdf")
+    assert pdf.content.startswith(b"%PDF")
+    assert pdf.headers["cache-control"] == "private"
+    assert pdf.headers["content-disposition"].startswith("inline")
+    image = api.client.get(f"/api/pages/{detail['segments'][0]['page_id']}/image")
+    assert image.headers["content-type"] == "image/jpeg"
+    assert image.headers["cache-control"] == "private"
+
+
+@pytest.mark.parametrize("path", ["../secret.pdf", "", None, "gone.pdf", "/etc/hosts"])
+def test_only_files_inside_the_folder_are_served(api: Api, path: str | None) -> None:
+    (api.folder.parent / "secret.pdf").write_text("secret")
+    with Session(api.engine) as session:
+        session.get_one(Tune, api.tunes[0]).file_path = path
+        page = session.scalars(select(Page).order_by(Page.id)).first()
+        assert page is not None
+        page.image_path = path or ""
+        page_id = page.id
+        session.commit()
+    assert api.client.get(f"/api/tunes/{api.tunes[0]}/pdf").status_code == 404
+    assert api.client.get(f"/api/pages/{page_id}/image").status_code == 404
+
+
+def test_other_users_rows_are_404(api: Api, tmp_path: Path) -> None:
+    with Session(api.engine) as session:
+        other = User(email="other@example.test")
+        session.add(other)
+        session.flush()
+        out = make_output(tmp_path / "q", [T("Theirs")], sources={1: "c.jpg"})
+        load(session, other.id, out)
+        tune = session.scalars(select(Tune).where(Tune.user_id == other.id)).one()
+        tune_id, page_id = tune.id, tune.segments[0].page_id
+    for url in (
+        f"/api/tunes/{tune_id}",
+        f"/api/tunes/{tune_id}/pdf",
+        f"/api/pages/{page_id}/image",
+    ):
+        assert api.client.get(url).status_code == 404
+    assert api.client.patch(f"/api/tunes/{tune_id}", json={"parts": 2}).status_code == 404
+    assert api.client.get("/api/search").json()["total"] == 2
+
+
+@pytest.mark.parametrize("tune_id,status", [("999999", 404), (str(10**30), 422), ("x", 422)])
+def test_unknown_ids(api: Api, tune_id: str, status: int) -> None:
+    assert api.client.get(f"/api/tunes/{tune_id}").status_code == status
+
+
+def test_foreign_host_header_is_refused(api: Api) -> None:
+    response = api.client.get("/api/search", headers={"Host": "evil.example"})
+    assert response.status_code == 400
+    assert api.client.get("/api/search", headers={"Host": "127.0.0.1:8000"}).status_code == 200

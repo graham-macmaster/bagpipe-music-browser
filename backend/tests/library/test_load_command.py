@@ -30,3 +30,12 @@ def test_load_explains_an_unreachable_database(
     assert main(["load", str(tmp_path)]) == 2
     error = capsys.readouterr().err
     assert "cannot reach the database" in error and error.count("\n") == 1
+
+
+def test_serve_listens_only_on_this_machine(
+    fresh_database: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    started: dict[str, object] = {}
+    monkeypatch.setattr("uvicorn.run", lambda app, **options: started.update(options))
+    assert main(["serve", "--port", "8123"]) == 0
+    assert started == {"host": "127.0.0.1", "port": 8123}
