@@ -76,3 +76,10 @@ def test_repeated_titles_match_one_to_one_by_page() -> None:
 @pytest.mark.parametrize("found,recall", [([expected("A")], 0.0), ([], 1.0)])
 def test_empty_actual_does_not_divide_by_zero(found: list[dict[str, Any]], recall: float) -> None:
     assert score(found, [])["recall"] == recall
+
+
+def test_a_field_left_out_of_the_label_is_not_scored() -> None:
+    label = expected("A Tune")
+    del label["parts"]
+    result = score([label, expected("Another One")], [actual("A Tune", 9), actual("Another One")])
+    assert result["parts"] == 1.0

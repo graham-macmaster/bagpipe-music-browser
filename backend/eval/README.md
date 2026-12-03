@@ -13,6 +13,8 @@ Each case is a folder in `eval/golden/` (gitignored: the scans are copyrighted):
 - `tune_type`: march, retreat_march, strathspey, reel, jig, hornpipe, slow_air,
   piobaireachd, waltz, polka or other.
 - `time_signature` and `parts`: `null` if the page does not show them.
+- Leave a field out to skip scoring it (for example `parts` of a piobaireachd).
+- A part ends at a double bar line; first and second endings belong to one part.
 - `parts` for piobaireachd is the ground plus each variation.
 - `pages`: positions within `source/`, counting from 1 in natural file order.
 

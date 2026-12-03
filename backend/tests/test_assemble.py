@@ -146,3 +146,36 @@ def test_untitled_music_of_another_type_is_not_joined() -> None:
 def test_untitled_music_with_a_composer_is_its_own_tune() -> None:
     pages = [page(1, tunes=[region("A")]), page(2, tunes=[region(None, composer="B")])]
     assert len(assemble_tunes(pages)) == 2
+
+
+def counted(title: str | None, parts: int | None, tune_type: TuneType = TuneType.MARCH) -> Any:
+    return region(title).model_copy(update={"parts": parts, "tune_type": tune_type})
+
+
+def test_parts_add_up_across_pages() -> None:
+    [tune] = assemble_tunes(
+        [page(1, tunes=[counted("Highland Wedding", 3)]), page(2, tunes=[counted(None, 3)])]
+    )
+    assert tune.parts == 6
+    assert "check_parts" not in tune.flags
+
+
+def test_a_page_with_no_part_count_leaves_the_total_unknown() -> None:
+    [tune] = assemble_tunes(
+        [page(1, tunes=[counted("A", 3)]), page(2, tunes=[counted(None, None)])]
+    )
+    assert tune.parts is None
+    assert "check_parts" in tune.flags
+
+
+def test_multi_page_piobaireachd_parts_are_not_guessed() -> None:
+    # A movement can straddle pages, so per-page counts cannot simply be added.
+    piobaireachd = TuneType.PIOBAIREACHD
+    [tune] = assemble_tunes(
+        [
+            page(1, tunes=[counted("Lament", 2, piobaireachd)]),
+            page(2, tunes=[counted(None, 3, piobaireachd)]),
+        ]
+    )
+    assert tune.parts is None
+    assert "check_parts" in tune.flags

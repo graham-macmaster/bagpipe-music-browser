@@ -61,8 +61,9 @@ def score(expected: list[dict[str, Any]], actual: list[Tune]) -> dict[str, float
         "precision": len(pairs) / len(actual) if actual else float(not expected),
     }
     for field in FIELDS:
-        agreed = sum(_agrees(field, expected[i], actual[j]) for i, j in pairs)
-        result[field] = agreed / len(pairs) if pairs else 0.0
+        labelled = [(i, j) for i, j in pairs if field in expected[i]]
+        agreed = sum(_agrees(field, expected[i], actual[j]) for i, j in labelled)
+        result[field] = agreed / len(labelled) if labelled else 0.0
     return result
 
 

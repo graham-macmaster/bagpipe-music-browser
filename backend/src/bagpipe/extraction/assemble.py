@@ -81,12 +81,21 @@ def _drafts(results: list[PageResult]) -> list[_Draft]:
     return drafts
 
 
+def _total_parts(regions: list[TuneRegion]) -> int | None:
+    """Add up the parts ending on each page, where that is meaningful."""
+    if len(regions) == 1:
+        return regions[0].parts
+    counts = [r.parts for r in regions if r.parts is not None]
+    piobaireachd = any(r.tune_type is TuneType.PIOBAIREACHD for r in regions)
+    return sum(counts) if len(counts) == len(regions) and not piobaireachd else None
+
+
 def _tune(number: int, draft: _Draft) -> Tune:
     first_page, _ = draft.parts[0]
     regions = [region for _, region in draft.parts]
     flags = set(draft.flags)
-    if len(regions) > 1:
-        # Each page is read alone, so no page has seen every part.
+    parts = _total_parts(regions)
+    if len(regions) > 1 and parts is None:
         flags.add("check_parts")
     if regions[-1].continues_on_next:
         flags.add("incomplete")
@@ -103,7 +112,7 @@ def _tune(number: int, draft: _Draft) -> Tune:
         arranger=next((r.arranger for r in regions if r.arranger), None),
         tune_type=next((r.tune_type for r in regions if r.tune_type), None),
         time_signature=next((r.time_signature for r in regions if r.time_signature), None),
-        parts=next((r.parts for r in regions if r.parts is not None), None),
+        parts=parts,
         confidence=min((r.confidence for r in regions), key=_RANK.__getitem__),
         attribution=first_page.attribution,
         book_key=first_page.book_key,
