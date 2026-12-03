@@ -23,9 +23,12 @@ MIN_SKEW_DEGREES = 0.2
 MAX_SKEW_DEGREES = 10.0
 SKEW_SEARCH_EDGE = 1000
 EDGE_TRIM = 0.005
-# Background estimates are never taken as darker than this, so that large dark
-# areas (a printed cover) are not "corrected" into white.
-MIN_BACKGROUND = 128
+# Paper, even in shadow, is brighter than DARK_AREA..LIT_AREA and is corrected
+# channel by channel. Anything darker (a printed cover) gets one gain for all
+# channels, limited so that it keeps its colour instead of turning white.
+DARK_AREA = 70
+LIT_AREA = 100
+DARK_GAIN_FLOOR = 110
 
 
 def _gray(pixels: Pixels) -> Pixels:
@@ -149,8 +152,12 @@ def _flatten_lighting(pixels: Pixels) -> Pixels:
     small = cv2.resize(pixels, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
     paper = cv2.dilate(small, np.ones((7, 7), np.uint8))  # removes ink
     paper = cv2.medianBlur(paper, 21)
-    background = np.maximum(cv2.resize(paper, (width, height)), MIN_BACKGROUND)
-    return np.asarray(cv2.divide(pixels, background, scale=255), dtype=np.uint8)
+    background = cv2.resize(paper, (width, height)).astype(np.float32)
+    brightness = _gray(background.astype(np.uint8)).astype(np.float32)
+    lit = np.clip((brightness - DARK_AREA) / (LIT_AREA - DARK_AREA), 0, 1)[..., None]
+    background = np.maximum(lit * background + (1 - lit) * DARK_GAIN_FLOOR, 1)
+    flat = pixels.astype(np.float32) * 255 / background
+    return np.asarray(np.clip(flat, 0, 255), dtype=np.uint8)
 
 
 def normalize(image: Image.Image) -> Image.Image:

@@ -108,3 +108,14 @@ def test_no_sliver_of_table_is_left_around_the_page() -> None:
     out = np.array(normalize(photo).convert("L"))
     for edge in (out[0], out[-1], out[:, 0], out[:, -1]):
         assert (edge < 200).mean() < 0.01
+
+
+def test_warm_shadow_does_not_turn_yellow() -> None:
+    # Paper colour sampled in the shaded corner of a phone photo.
+    shade = np.linspace(0.0, 1.0, 1400)[:, None, None]
+    colour = np.array((120, 115, 99)) * (1 - shade) + np.array((205, 202, 197)) * shade
+    page = np.array(staff_page()) / 255 * colour
+    out = np.array(normalize(Image.fromarray(page.astype(np.uint8)))).astype(int)
+    patch = out[20:120, 100:200].reshape(-1, 3).mean(axis=0)
+    assert patch.max() - patch.min() < 8
+    assert patch.min() > 235
