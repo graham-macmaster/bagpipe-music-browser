@@ -1,4 +1,11 @@
+import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+
+import { ApiError, getJson } from "../api/client";
+import type { TuneDetail } from "../api/types";
+import { typeName } from "../format";
 import type { AppSearch } from "../search/params";
+import { type Mode, SheetView } from "./SheetView";
 
 export interface PaneProps {
   tuneId: number;
@@ -6,6 +13,94 @@ export interface PaneProps {
   update: (patch: AppSearch, options?: { replace?: boolean }) => void;
 }
 
-export function TunePane({ tuneId }: PaneProps) {
-  return <p className="notice">Tune {tuneId}</p>;
+function Facts({ tune }: { tune: TuneDetail }) {
+  const parts =
+    tune.parts === null ? "parts not set" : `${tune.parts} ${tune.parts === 1 ? "part" : "parts"}`;
+  const facts = [
+    tune.tune_type && typeName(tune.tune_type),
+    tune.time_signature,
+    tune.composer,
+    parts,
+  ].filter(Boolean);
+  return (
+    <div data-testid="facts">
+      <h1>{tune.title}</h1>
+      {tune.alt_titles.length > 0 && <p className="alt">{tune.alt_titles.join(", ")}</p>}
+      <p>{facts.join(", ")}</p>
+      <p className="source">
+        {tune.source}
+        {!tune.reviewed && <em className="mark">unreviewed</em>}
+      </p>
+    </div>
+  );
+}
+
+export function TunePane({ tuneId, update }: PaneProps) {
+  const [mode, setMode] = useState<Mode>("tune");
+  const query = useQuery({
+    queryKey: ["tune", tuneId],
+    queryFn: () => getJson<TuneDetail>(`/api/tunes/${tuneId}`),
+  });
+  const back = (
+    <button className="back" onClick={() => update({ tune: undefined, stand: undefined })}>
+      Back to results
+    </button>
+  );
+
+  const gone = query.error instanceof ApiError && query.error.status === 404;
+  if (gone || !query.data) {
+    return (
+      <div className="notice">
+        {back}
+        {gone ? (
+          <p>This tune is no longer in the library.</p>
+        ) : query.isError ? (
+          <>
+            <p role="alert">{query.error.message}</p>
+            <button onClick={() => void query.refetch()}>Try again</button>
+          </>
+        ) : (
+          <p>Loading...</p>
+        )}
+      </div>
+    );
+  }
+
+  const tune = query.data;
+  const toggle = (value: Mode, label: string) => (
+    <button aria-pressed={mode === value} onClick={() => setMode(value)}>
+      {label}
+    </button>
+  );
+  return (
+    <article className="tune">
+      <header>
+        {back}
+        <Facts tune={tune} />
+        {tune.settings.length > 1 && (
+          <div className="buttons" role="group" aria-label="Sources">
+            {tune.settings.map((setting) => (
+              <button
+                key={setting.id}
+                aria-pressed={setting.id === tune.id}
+                onClick={() => update({ tune: setting.id })}
+              >
+                {setting.source}
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="buttons">
+          {toggle("tune", "Just the tune")}
+          {toggle("page", "Whole page")}
+          {tune.pdf_available && (
+            <a className="button" href={`/api/tunes/${tune.id}/pdf`} target="_blank">
+              Open PDF
+            </a>
+          )}
+        </div>
+      </header>
+      <SheetView segments={tune.segments} mode={mode} />
+    </article>
+  );
 }

@@ -229,3 +229,62 @@ button:disabled {
     visibility: visible;
   }
 }
+
+.tune header {
+  padding: 0.75rem;
+}
+.tune h1 {
+  margin: 0.25rem 0;
+  font-size: 1.35rem;
+  overflow-wrap: anywhere;
+}
+.tune header p {
+  margin: 0.15rem 0;
+  overflow-wrap: anywhere;
+}
+.alt,
+.source {
+  color: var(--muted);
+}
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+.sheets {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0 0.75rem 0.75rem;
+}
+/* Sheet music is black on white whatever the surroundings. */
+.sheet {
+  position: relative;
+  width: 100%;
+  max-width: 62rem;
+  margin: 0 auto;
+  overflow: hidden;
+  background: #fff;
+  color-scheme: light;
+}
+.sheet img {
+  position: absolute;
+  display: block;
+  max-width: none;
+}
+.sheet.page img {
+  width: 100%;
+  height: 100%;
+}
+.outline {
+  position: absolute;
+  border: 2px solid #1f6fd6;
+  border-radius: 4px;
+  background: rgb(31 111 214 / 8%);
+}
+@media (min-width: 760px) {
+  .back {
+    display: none;
+  }
+}
