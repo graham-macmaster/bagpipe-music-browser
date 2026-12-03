@@ -11,6 +11,10 @@ from bagpipe.extraction.types import Attribution, Box, Index, Tune
 
 PADDING = 0.01
 DPI = 300
+# How far a crop edge may move to avoid slicing through neighbouring print.
+REACH = 0.015
+_INK = 160
+_SPECKS = 0.003
 _MAX_NAME = 80
 
 
@@ -20,17 +24,29 @@ def safe_name(text: str) -> str:
     return name.lstrip(". ")[:_MAX_NAME].rstrip(". ") or "untitled"
 
 
+def _blank_row_near(band: Image.Image, row: int, reach: int) -> int:
+    """The closest row to `row` that cuts through no ink, or `row` if none is near."""
+    for distance in range(reach + 1):
+        for candidate in (row - distance, row + distance):
+            if 0 <= candidate < band.height:
+                line = band.crop((0, candidate, band.width, candidate + 1)).tobytes()
+                if sum(v < _INK for v in line) <= len(line) * _SPECKS:
+                    return candidate
+    return row
+
+
 def _crop(image_path: Path, box: Box) -> Image.Image:
     with Image.open(image_path) as image:
         width, height = image.size
-        return image.crop(
-            (
-                round(max(0.0, box.x0 - PADDING) * width),
-                round(max(0.0, box.y0 - PADDING) * height),
-                round(min(1.0, box.x1 + PADDING) * width),
-                round(min(1.0, box.y1 + PADDING) * height),
-            )
-        ).convert("RGB")
+        left = round(max(0.0, box.x0 - PADDING) * width)
+        right = round(min(1.0, box.x1 + PADDING) * width)
+        top = round(max(0.0, box.y0 - PADDING) * height)
+        bottom = round(min(1.0, box.y1 + PADDING) * height)
+        band = image.crop((left, 0, right, height)).convert("L")
+        reach = round(REACH * height)
+        top = _blank_row_near(band, top, reach)
+        bottom = _blank_row_near(band, bottom - 1, reach) + 1
+        return image.crop((left, top, right, bottom)).convert("RGB")
 
 
 def _folder(tune: Tune, index: Index) -> Path:

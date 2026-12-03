@@ -70,7 +70,10 @@ def _carries_over(before: PageResult, after: PageResult) -> bool:
         return False
     last = in_reading_order(before.analysis.tunes)[-1]
     first = in_reading_order(after.analysis.tunes)[0]
-    return first.continues_from_previous and not conflicting_titles(last.title, first.title)
+    untitled = first.title is None and first.composer is None
+    return (first.continues_from_previous or untitled) and not conflicting_titles(
+        last.title, first.title
+    )
 
 
 def _follow_continuations(results: list[PageResult], keys: dict[int, str]) -> None:

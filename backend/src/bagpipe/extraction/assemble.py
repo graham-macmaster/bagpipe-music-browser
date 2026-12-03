@@ -47,6 +47,15 @@ def _continuing_movement(draft: _Draft, region: TuneRegion) -> TuneRegion:
     return region
 
 
+def _untitled_continuation(draft: _Draft, region: TuneRegion) -> bool:
+    """Untitled music of a matching kind, which the page reading did not mark."""
+    if region.continues_from_previous or region.title or region.composer:
+        return False
+    return region.tune_type is None or all(
+        r.tune_type in (None, region.tune_type) for _, r in draft.parts
+    )
+
+
 def _drafts(results: list[PageResult]) -> list[_Draft]:
     drafts: list[_Draft] = []
     for result in sorted(results, key=lambda r: r.page.seq):
@@ -56,6 +65,11 @@ def _drafts(results: list[PageResult]) -> list[_Draft]:
             flags = set(result.analysis.flags)
             if position == 0 and drafts:
                 region = _continuing_movement(drafts[-1], region)
+                if _untitled_continuation(drafts[-1], region) and drafts[-1].accepts(
+                    result, region
+                ):
+                    flags.add("assumed_continuation")
+                    region = region.model_copy(update={"continues_from_previous": True})
             if region.continues_from_previous:
                 # Only a page's first tune can carry on the previous page's last one.
                 if position == 0 and drafts and drafts[-1].accepts(result, region):

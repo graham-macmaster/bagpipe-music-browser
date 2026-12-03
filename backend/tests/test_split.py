@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 
 import pypdfium2 as pdfium
+import pytest
 from PIL import Image
 
 from bagpipe.extraction.split import safe_name, write_outputs
@@ -109,3 +110,18 @@ def test_old_index_cannot_make_it_delete_outside_the_output(tmp_path: Path) -> N
     (out / "index.json").write_text(index.model_dump_json())
     write_outputs(make_index(tmp_path, ["B"]), out)
     assert outside.exists()
+
+
+def test_crop_does_not_slice_into_the_neighbouring_tune(tmp_path: Path) -> None:
+    index = make_index(tmp_path, ["A"])
+    image = Image.new("L", (400, 600), 255)
+    image.paste(0, (50, 100, 350, 290))  # this tune, down to just above its box edge
+    image.paste(0, (50, 303, 350, 340))  # the next title starts inside the padding
+    image.paste(0, (50, 40, 350, 56))  # the previous footnote ends inside the padding
+    image.save(index.pages[0].page.image_path, quality=100)
+    out = write_outputs(index, tmp_path / "out")  # box covers rows 60..300
+    with pdfium.PdfDocument(tmp_path / "out" / str(out.tunes[0].file)) as pdf:
+        crop = pdf[0].render(scale=300 / 72).to_pil().convert("L")
+    rows = [min(crop.crop((0, y, crop.width, y + 1)).tobytes()) for y in range(crop.height)]
+    assert rows[0] > 200 and rows[-1] > 200
+    assert sum(r < 100 for r in rows) == pytest.approx(190, abs=2)  # the tune, whole

@@ -127,3 +127,22 @@ def test_a_movement_heading_is_not_a_new_piobaireachd(heading: str) -> None:
 )
 def test_other_titles_still_start_a_new_tune(first: TuneRegion, second: TuneRegion) -> None:
     assert len(assemble_tunes([page(1, tunes=[first]), page(2, tunes=[second])])) == 2
+
+
+def test_untitled_music_at_the_top_of_the_next_page_continues_the_tune() -> None:
+    [tune] = assemble_tunes(
+        [page(1, tunes=[region("Highland Wedding")]), page(2, tunes=[region(None)])]
+    )
+    assert [s.page_seq for s in tune.segments] == [1, 2]
+    assert tune.flags == ["assumed_continuation", "check_parts"]
+
+
+def test_untitled_music_of_another_type_is_not_joined() -> None:
+    march = region("A March").model_copy(update={"tune_type": TuneType.MARCH})
+    reel = region(None).model_copy(update={"tune_type": TuneType.REEL})
+    assert len(assemble_tunes([page(1, tunes=[march]), page(2, tunes=[reel])])) == 2
+
+
+def test_untitled_music_with_a_composer_is_its_own_tune() -> None:
+    pages = [page(1, tunes=[region("A")]), page(2, tunes=[region(None, composer="B")])]
+    assert len(assemble_tunes(pages)) == 2
