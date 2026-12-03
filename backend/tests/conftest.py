@@ -6,6 +6,8 @@ from pillow_heif import register_heif_opener
 
 register_heif_opener()
 
+pytest_plugins = ["tests.conftest_db"]
+
 
 @pytest.fixture
 def two_page_pdf(tmp_path: Path) -> Path:

@@ -4,20 +4,30 @@ version = "0.1.0"
 description = "Browse a collection of bagpipe music"
 requires-python = ">=3.13,<3.14"
 dependencies = [
+    "alembic>=1.20.1",
     "anthropic",
+    "fastapi>=0.165.1",
     "natsort",
     "opencv-python-headless",
     "pillow",
     "pillow-heif",
+    "psycopg[binary]>=3.3.9",
     "pydantic>=2",
     "pypdfium2",
+    "sqlalchemy>=2.1.9",
+    "uvicorn>=0.55.0",
 ]
 
 [project.scripts]
 bagpipe = "bagpipe.cli:main"
 
 [dependency-groups]
-dev = ["mypy", "pytest", "ruff"]
+dev = [
+    "httpx>=0.29.0",
+    "mypy",
+    "pytest",
+    "ruff",
+]
 
 [build-system]
 requires = ["hatchling"]
@@ -36,6 +46,9 @@ line-length = 100
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+"src/bagpipe/library/migrations/versions/*" = ["E501"]  # generated
 
 [tool.mypy]
 strict = true
