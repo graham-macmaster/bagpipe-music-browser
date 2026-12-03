@@ -11,8 +11,8 @@ from bagpipe.library.matching import (
 @pytest.mark.parametrize(
     "a,b",
     [
-        ("Màiri's Wedding", "MAIRIS WEDDING"),
-        ("Màiri’s Wedding", "Mairi's Wedding"),
+        ("M\u00e0iri's Wedding", "MAIRIS WEDDING"),
+        ("M\u00e0iri\u2019s Wedding", "Mairi's Wedding"),
         ("The Foxhunter", "FOXHUNTER"),
     ],
 )

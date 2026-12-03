@@ -4,7 +4,7 @@ import re
 
 from bagpipe.extraction.text import normalized
 
-_APOSTROPHES = re.compile("['‘’ʼ`]")
+_APOSTROPHES = re.compile(r"['\u2018\u2019\u02bc`]")
 _RANKS = re.compile(r"^\s*((pipe major|p/m|pm|capt|captain|dr)\b\.?\s*)+", re.IGNORECASE)
 _ANYONE = {"", "traditional", "trad", "unknown", "anon", "anonymous"}
 
