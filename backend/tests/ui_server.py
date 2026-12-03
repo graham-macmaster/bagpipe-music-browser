@@ -1,6 +1,6 @@
 """A throwaway library of made-up tunes, served for the browser tests.
 
-    uv run python -m tests.ui_server --port 8765 [--passcode "open sesame"]
+uv run python -m tests.ui_server --port 8765 [--passcode "open sesame"]
 """
 
 import argparse
