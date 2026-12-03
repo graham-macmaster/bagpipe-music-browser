@@ -119,7 +119,7 @@ Graham picked approach 1.
 
 ### Stack
 - **Backend:** Python 3.13, FastAPI, SQLAlchemy 2 + Alembic, Pydantic. Python because
-  the image pipeline (PyMuPDF, OpenCV, Pillow, pillow-heif) is best there.
+  the image pipeline (pypdfium2, OpenCV, Pillow, pillow-heif) is best there.
 - **DB:** Postgres 17. Full-text search (`tsvector`) plus `pg_trgm` for fuzzy titles.
   Every table carries `user_id`; all queries scoped by user.
 - **Jobs:** Procrastinate (Postgres-backed queue) - no Redis. Pipeline is a chain of
@@ -152,7 +152,7 @@ Graham picked approach 1.
 ### Pipeline (per import)
 0. **Estimate:** count pages, show estimated cost; user confirms (respects budget cap).
 1. **Ingest:** fetch source from Drive (picked file) or temp upload; PDF -> render
-   pages (PyMuPDF, ~200-300 dpi); images -> decode (incl. HEIC).
+   pages (pypdfium2, not PyMuPDF, whose AGPL license would constrain a public service; ~200-300 dpi); images -> decode (incl. HEIC).
 2. **Normalize:** OpenCV deskew/perspective-correct, crop margins, contrast/white
    balance. Store normalized page image to Drive.
 3. **Page analysis (Claude):** per page, return: printed page number, page kind
