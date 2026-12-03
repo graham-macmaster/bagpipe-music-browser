@@ -1,0 +1,88 @@
+import json
+from pathlib import Path
+
+import pypdfium2 as pdfium
+from PIL import Image
+
+from bagpipe.extraction.split import safe_name, write_outputs
+from bagpipe.extraction.types import (
+    Attribution,
+    Book,
+    Box,
+    Confidence,
+    Index,
+    Segment,
+    Tune,
+)
+from tests.builders import page
+
+
+def make_index(tmp_path: Path, titles: list[str], pages: int = 1, book: str = "..") -> Index:
+    image = tmp_path / "page.jpg"
+    Image.new("RGB", (400, 600), "white").save(image)
+    tunes = [
+        Tune(
+            id=f"t{n:04d}",
+            segments=[
+                Segment(page_seq=s, box=Box(x0=0, y0=0.1, x1=1, y1=0.5))
+                for s in range(1, pages + 1)
+            ],
+            title=title,
+            composer=None,
+            arranger=None,
+            tune_type=None,
+            time_signature=None,
+            parts=None,
+            confidence=Confidence.HIGH,
+            attribution=Attribution.BOOK,
+            book_key="k",
+            printed_page_number=None,
+            flags=[],
+        )
+        for n, title in enumerate(titles, 1)
+    ]
+    return Index(
+        books=[Book(key="k", title=book, editor=None, volume=None, is_partial=False)],
+        pages=[page(s, image_path=image) for s in range(1, pages + 1)],
+        tunes=tunes,
+        cost_usd=0.0,
+    )
+
+
+def test_safe_name() -> None:
+    assert safe_name("The 74th's / Farewell: slow?") == "The 74th's - Farewell- slow-"
+    assert safe_name("..") == "untitled"
+    assert safe_name("a\x00b\nc") == "a-b-c"
+    assert len(safe_name("x" * 500)) == 80
+    assert safe_name("Màiri") == "Màiri"
+
+
+def test_hostile_and_duplicate_titles(tmp_path: Path) -> None:
+    index = make_index(tmp_path, titles=["../../etc: A/B", "Màiri", "Màiri"])
+    out = write_outputs(index, tmp_path / "out")
+    root = (tmp_path / "out").resolve()
+    files = [(root / str(t.file)).resolve() for t in out.tunes]
+    assert len(set(files)) == 3
+    assert all(f.is_relative_to(root / "Books") and f.is_file() for f in files)
+    saved = json.loads((root / "index.json").read_text())
+    assert saved["tunes"][0]["file"] == out.tunes[0].file
+
+
+def test_multi_page_tune_gives_multi_page_pdf(tmp_path: Path) -> None:
+    out = write_outputs(make_index(tmp_path, ["Long"], pages=2), tmp_path / "out")
+    with pdfium.PdfDocument(tmp_path / "out" / str(out.tunes[0].file)) as pdf:
+        assert len(pdf) == 2
+        width, height = pdf[0].get_size()
+    # Full width, 40% of the height plus 1% padding each side, at 300 dpi.
+    assert (round(width), round(height)) == (96, 60)
+
+
+def test_loose_and_unknown_folders(tmp_path: Path) -> None:
+    index = make_index(tmp_path, ["A", "B"])
+    index.tunes[0].attribution, index.tunes[0].book_key = Attribution.LOOSE, None
+    index.tunes[1].attribution, index.tunes[1].book_key = Attribution.UNKNOWN, None
+    out = write_outputs(index, tmp_path / "out")
+    assert [t.file for t in out.tunes] == [
+        "Loose Sheets/tunes/t0001 - A.pdf",
+        "Unknown/tunes/t0002 - B.pdf",
+    ]

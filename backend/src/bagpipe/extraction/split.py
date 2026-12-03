@@ -1,0 +1,58 @@
+"""Write one PDF per tune, plus the index."""
+
+import re
+import unicodedata
+from pathlib import Path
+
+from PIL import Image
+
+from bagpipe.extraction.types import Attribution, Box, Index, Tune
+
+PADDING = 0.01
+DPI = 300
+_MAX_NAME = 80
+
+
+def safe_name(text: str) -> str:
+    name = unicodedata.normalize("NFC", text)
+    name = re.sub(r'[/\\:*?"<>|\x00-\x1f\x7f]', "-", name)
+    return name.lstrip(". ")[:_MAX_NAME].rstrip(". ") or "untitled"
+
+
+def _crop(image_path: Path, box: Box) -> Image.Image:
+    with Image.open(image_path) as image:
+        width, height = image.size
+        return image.crop(
+            (
+                round(max(0.0, box.x0 - PADDING) * width),
+                round(max(0.0, box.y0 - PADDING) * height),
+                round(min(1.0, box.x1 + PADDING) * width),
+                round(min(1.0, box.y1 + PADDING) * height),
+            )
+        ).convert("RGB")
+
+
+def _folder(tune: Tune, index: Index) -> Path:
+    if tune.attribution is Attribution.LOOSE:
+        return Path("Loose Sheets")
+    book = next((b for b in index.books if b.key == tune.book_key), None)
+    if book is None:
+        return Path("Unknown")
+    name = f"{book.title} - Vol {book.volume}" if book.volume else book.title
+    return Path("Books") / safe_name(name)
+
+
+def write_outputs(index: Index, out_dir: Path) -> Index:
+    images = {r.page.seq: r.page.image_path for r in index.pages}
+    tunes: list[Tune] = []
+    for tune in index.tunes:
+        relative = _folder(tune, index) / "tunes" / f"{tune.id} - {safe_name(tune.title)}.pdf"
+        target = out_dir / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        first, *rest = [_crop(images[s.page_seq], s.box) for s in tune.segments]
+        first.save(target, save_all=True, append_images=rest, resolution=DPI)
+        tunes.append(tune.model_copy(update={"file": relative.as_posix()}))
+    result = index.model_copy(update={"tunes": tunes})
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "index.json").write_text(result.model_dump_json(indent=2), encoding="utf-8")
+    return result

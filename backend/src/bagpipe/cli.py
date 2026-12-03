@@ -1,0 +1,91 @@
+"""`bagpipe` command line."""
+
+import argparse
+import sys
+from pathlib import Path
+
+import anthropic
+
+from bagpipe.extraction.analyze import PageAnalyzer
+from bagpipe.extraction.books import SourceHint
+from bagpipe.extraction.cost import estimate_cost
+from bagpipe.extraction.ingest import IngestError, count_pages
+from bagpipe.extraction.pipeline import Analyzer, BudgetExceeded, run_pipeline
+from bagpipe.extraction.split import write_outputs
+
+_NO_CREDENTIALS = "Could not resolve authentication method"
+
+
+def make_analyzer() -> Analyzer:
+    return PageAnalyzer(anthropic.Anthropic())
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="bagpipe", description="Index bagpipe music.")
+    commands = parser.add_subparsers(dest="command", required=True)
+    extract = commands.add_parser("extract", help="split scans into one PDF per tune")
+    extract.add_argument("sources", nargs="+", type=Path, help="PDFs, images or folders")
+    extract.add_argument("--out", required=True, type=Path, help="output folder")
+    extract.add_argument(
+        "--hint",
+        choices=[h.value for h in SourceHint],
+        default=SourceHint.AUTO.value,
+        help="what the sources are: a whole book, some pages of one, or loose sheets",
+    )
+    extract.add_argument("--book-title", help="put every page in this book")
+    extract.add_argument("--budget", type=float, default=10.0, help="spending cap in USD")
+    extract.add_argument("--yes", action="store_true", help="do not ask before spending")
+    return parser
+
+
+def _confirmed() -> bool:
+    try:
+        return input("Proceed? [y/N] ").strip().lower() in ("y", "yes")
+    except EOFError:
+        return False
+
+
+def _fail(message: str) -> int:
+    print(f"bagpipe: {' '.join(message.split())}", file=sys.stderr)
+    return 2
+
+
+def _extract(args: argparse.Namespace) -> int:
+    pages = count_pages(args.sources)
+    print(f"{pages} pages, estimated cost ${estimate_cost(pages):.2f} (budget ${args.budget:.2f})")
+    if not args.yes and not _confirmed():
+        return 1
+    index = run_pipeline(
+        args.sources,
+        args.out / ".work",
+        make_analyzer(),
+        hint=SourceHint(args.hint),
+        book_title=args.book_title,
+        budget_usd=args.budget,
+        progress=print,
+    )
+    index = write_outputs(index, args.out)
+    failed = [r for r in index.pages if r.error]
+    for r in failed:
+        print(f"Page {r.page.seq} ({r.page.source_name}) failed: {r.error}")
+    print(f"{len(index.tunes)} tunes, {len(failed)} pages failed, cost ${index.cost_usd:.2f}")
+    print(f"Wrote {args.out / 'index.json'}")
+    return 3 if failed else 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parser().parse_args(argv)
+    try:
+        return _extract(args)
+    except (IngestError, BudgetExceeded) as error:
+        return _fail(str(error))
+    except anthropic.AnthropicError as error:
+        return _fail(f"Claude API: {error}")
+    except TypeError as error:
+        if _NO_CREDENTIALS not in str(error):
+            raise
+        return _fail("no Claude credentials; run `ant auth login` or set ANTHROPIC_API_KEY")
+
+
+if __name__ == "__main__":
+    sys.exit(main())
