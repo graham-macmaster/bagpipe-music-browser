@@ -1,0 +1,32 @@
+from pathlib import Path
+
+import pytest
+from PIL import Image
+from pillow_heif import register_heif_opener
+
+register_heif_opener()
+
+
+@pytest.fixture
+def two_page_pdf(tmp_path: Path) -> Path:
+    path = tmp_path / "book.pdf"
+    first = Image.new("RGB", (200, 300), "white")
+    second = Image.new("RGB", (200, 300), "gray")
+    first.save(path, save_all=True, append_images=[second])
+    return path
+
+
+@pytest.fixture
+def sideways_jpeg(tmp_path: Path) -> Path:
+    path = tmp_path / "sideways.jpg"
+    exif = Image.Exif()
+    exif[0x0112] = 6  # rotate 90 degrees clockwise to display
+    Image.new("RGB", (200, 100), "white").save(path, exif=exif)
+    return path
+
+
+@pytest.fixture
+def heic_file(tmp_path: Path) -> Path:
+    path = tmp_path / "photo.HEIC"
+    Image.new("RGB", (64, 64), "white").save(path, format="HEIF")
+    return path
