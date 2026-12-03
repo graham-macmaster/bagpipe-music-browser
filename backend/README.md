@@ -36,4 +36,4 @@ The output contains copyrighted music. Keep it on your machine; never commit it.
 
 ## Develop
 
-    uv run ruff check && uv run ruff format --check && uv run mypy src && uv run pytest -q
+    uv run ruff check && uv run ruff format --check && uv run mypy src eval && uv run pytest -q
