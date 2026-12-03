@@ -5,6 +5,7 @@ import { ApiError, getJson } from "../api/client";
 import type { TuneDetail } from "../api/types";
 import { typeName } from "../format";
 import type { AppSearch } from "../search/params";
+import { EditForm } from "./EditForm";
 import { type Mode, SheetView } from "./SheetView";
 
 export interface PaneProps {
@@ -37,6 +38,7 @@ function Facts({ tune }: { tune: TuneDetail }) {
 
 export function TunePane({ tuneId, update }: PaneProps) {
   const [mode, setMode] = useState<Mode>("tune");
+  const [editing, setEditing] = useState(false);
   const query = useQuery({
     queryKey: ["tune", tuneId],
     queryFn: () => getJson<TuneDetail>(`/api/tunes/${tuneId}`),
@@ -48,7 +50,8 @@ export function TunePane({ tuneId, update }: PaneProps) {
   );
 
   const gone = query.error instanceof ApiError && query.error.status === 404;
-  if (gone || !query.data) {
+  // Never take a half-filled form away; saving it will say what is wrong.
+  if ((gone && !editing) || !query.data) {
     return (
       <div className="notice">
         {back}
@@ -75,30 +78,37 @@ export function TunePane({ tuneId, update }: PaneProps) {
   return (
     <article className="tune">
       <header>
-        {back}
-        <Facts tune={tune} />
-        {tune.settings.length > 1 && (
-          <div className="buttons" role="group" aria-label="Sources">
-            {tune.settings.map((setting) => (
-              <button
-                key={setting.id}
-                aria-pressed={setting.id === tune.id}
-                onClick={() => update({ tune: setting.id })}
-              >
-                {setting.source}
-              </button>
-            ))}
-          </div>
+        {editing ? (
+          <EditForm tune={tune} onDone={() => setEditing(false)} />
+        ) : (
+          <>
+            {back}
+            <Facts tune={tune} />
+            {tune.settings.length > 1 && (
+              <div className="buttons" role="group" aria-label="Sources">
+                {tune.settings.map((setting) => (
+                  <button
+                    key={setting.id}
+                    aria-pressed={setting.id === tune.id}
+                    onClick={() => update({ tune: setting.id }, { replace: false })}
+                  >
+                    {setting.source}
+                  </button>
+                ))}
+              </div>
+            )}
+            <div className="buttons">
+              {toggle("tune", "Just the tune")}
+              {toggle("page", "Whole page")}
+              <button onClick={() => setEditing(true)}>Edit details</button>
+              {tune.pdf_available && (
+                <a className="button" href={`/api/tunes/${tune.id}/pdf`} target="_blank">
+                  Open PDF
+                </a>
+              )}
+            </div>
+          </>
         )}
-        <div className="buttons">
-          {toggle("tune", "Just the tune")}
-          {toggle("page", "Whole page")}
-          {tune.pdf_available && (
-            <a className="button" href={`/api/tunes/${tune.id}/pdf`} target="_blank">
-              Open PDF
-            </a>
-          )}
-        </div>
       </header>
       <SheetView segments={tune.segments} mode={mode} />
     </article>
