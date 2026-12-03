@@ -16,6 +16,9 @@ register_heif_opener()
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".heic"}
 SUPPORTED_SUFFIXES = IMAGE_SUFFIXES | {".pdf"}
 PDF_DPI = 300
+# Well above what is sent to the model, but bounds memory: some PDFs made from
+# photos declare pages several feet across.
+MAX_PAGE_EDGE = 5000
 
 
 class IngestError(Exception):
@@ -87,13 +90,19 @@ def _load_image(path: Path) -> Image.Image:
         return upright.convert("RGB")
 
 
+def _capped(image: Image.Image) -> Image.Image:
+    image.thumbnail((MAX_PAGE_EDGE, MAX_PAGE_EDGE), Image.Resampling.LANCZOS)
+    return image
+
+
 def _render(path: Path) -> Iterator[Image.Image]:
     if path.suffix.lower() != ".pdf":
-        yield _load_image(path)
+        yield _capped(_load_image(path))
         return
     with pdfium.PdfDocument(path) as pdf:
         for page in pdf:
-            yield page.render(scale=PDF_DPI / 72).to_pil().convert("RGB")
+            scale = min(PDF_DPI / 72, MAX_PAGE_EDGE / max(page.get_size()))
+            yield _capped(page.render(scale=scale).to_pil().convert("RGB"))
 
 
 def ingest(sources: list[Path], out_dir: Path) -> list[Page]:

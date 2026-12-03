@@ -5,6 +5,7 @@ import unicodedata
 from pathlib import Path
 
 from PIL import Image
+from pydantic import ValidationError
 
 from bagpipe.extraction.types import Attribution, Box, Index, Tune
 
@@ -42,8 +43,31 @@ def _folder(tune: Tune, index: Index) -> Path:
     return Path("Books") / safe_name(name)
 
 
+def _previous_files(out_dir: Path) -> set[str]:
+    try:
+        previous = Index.model_validate_json((out_dir / "index.json").read_text(encoding="utf-8"))
+    except (FileNotFoundError, ValidationError):
+        return set()
+    return {t.file for t in previous.tunes if t.file}
+
+
+def _remove_stale(out_dir: Path, stale: set[str]) -> None:
+    """Delete tune PDFs an earlier run listed, and the folders that leaves empty."""
+    root = out_dir.resolve()
+    for relative in stale:
+        target = (root / relative).resolve()
+        if not target.is_relative_to(root) or target.suffix != ".pdf":
+            continue
+        target.unlink(missing_ok=True)
+        for folder in target.parents:
+            if folder == root or not folder.is_dir() or any(folder.iterdir()):
+                break
+            folder.rmdir()
+
+
 def write_outputs(index: Index, out_dir: Path) -> Index:
     images = {r.page.seq: r.page.image_path for r in index.pages}
+    previous = _previous_files(out_dir)
     tunes: list[Tune] = []
     for tune in index.tunes:
         relative = _folder(tune, index) / "tunes" / f"{tune.id} - {safe_name(tune.title)}.pdf"
@@ -55,4 +79,5 @@ def write_outputs(index: Index, out_dir: Path) -> Index:
     result = index.model_copy(update={"tunes": tunes})
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "index.json").write_text(result.model_dump_json(indent=2), encoding="utf-8")
+    _remove_stale(out_dir, previous - {t.file for t in tunes if t.file})
     return result

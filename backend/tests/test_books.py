@@ -1,6 +1,9 @@
+import pytest
+
+from bagpipe.extraction.assemble import assemble_tunes
 from bagpipe.extraction.books import SourceHint, attribute_books
 from bagpipe.extraction.types import Attribution
-from tests.builders import page
+from tests.builders import page, region
 
 
 def test_same_pdf_pages_inherit_the_book() -> None:
@@ -68,3 +71,36 @@ def test_gap_in_page_numbers_marks_partial() -> None:
     assert not partial("1", "2", "3")
     assert not partial("iv", "1", "2")
     assert partial("1", "2", hint=SourceHint.PAGES)
+
+
+@pytest.mark.parametrize("header_first", [True, False])
+def test_continuation_carries_the_book_to_a_page_without_a_header(header_first: bool) -> None:
+    results, _ = attribute_books(
+        [
+            page(
+                1,
+                "IMG_1.jpg",
+                hint="Guards" if header_first else None,
+                tunes=[region("Lament", on_next=True)],
+            ),
+            page(
+                2,
+                "IMG_2.jpg",
+                hint=None if header_first else "Guards",
+                tunes=[region(None, from_prev=True)],
+            ),
+        ]
+    )
+    assert {r.attribution for r in results} == {Attribution.BOOK}
+    [tune] = assemble_tunes(results)
+    assert (tune.title, tune.flags) == ("Lament", [])
+
+
+def test_different_titles_do_not_carry_the_book() -> None:
+    results, _ = attribute_books(
+        [
+            page(1, "a.jpg", hint="Guards", tunes=[region("A", on_next=True)]),
+            page(2, "b.jpg", tunes=[region("B", from_prev=True)]),
+        ]
+    )
+    assert results[1].attribution is Attribution.UNKNOWN

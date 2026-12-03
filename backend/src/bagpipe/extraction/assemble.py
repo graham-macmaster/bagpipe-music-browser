@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from bagpipe.extraction.text import normalized
+from bagpipe.extraction.text import conflicting_titles
 from bagpipe.extraction.types import Confidence, PageResult, Segment, Tune, TuneRegion
 
 _RANK = {Confidence.LOW: 0, Confidence.MEDIUM: 1, Confidence.HIGH: 2}
@@ -20,7 +20,7 @@ class _Draft:
         if (result.attribution, result.book_key) != (last.attribution, last.book_key):
             return False
         title = next((r.title for _, r in self.parts if r.title), None)
-        return not (title and region.title) or normalized(title) == normalized(region.title)
+        return not conflicting_titles(title, region.title)
 
 
 def _drafts(results: list[PageResult]) -> list[_Draft]:

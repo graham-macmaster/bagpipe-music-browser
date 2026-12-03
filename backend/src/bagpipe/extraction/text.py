@@ -8,3 +8,7 @@ def normalized(text: str) -> str:
         c for c in unicodedata.normalize("NFKD", text.casefold()) if not unicodedata.combining(c)
     )
     return " ".join(re.sub(r"[^\w\s]", "", plain).split())
+
+
+def conflicting_titles(first: str | None, second: str | None) -> bool:
+    return bool(first and second) and normalized(first or "") != normalized(second or "")

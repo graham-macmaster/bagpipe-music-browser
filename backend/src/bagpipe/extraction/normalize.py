@@ -8,6 +8,7 @@ import numpy as np
 from numpy.typing import NDArray
 from PIL import Image
 
+from bagpipe.extraction.ingest import IngestError
 from bagpipe.extraction.types import Page
 
 Pixels = NDArray[np.uint8]
@@ -15,8 +16,13 @@ Pixels = NDArray[np.uint8]
 MIN_PAPER_AREA = 0.5
 MAX_PAPER_AREA = 0.98
 MIN_PAPER_CONTRAST = 40
+# A photographed page has table around it. A printed dark banner or footer on a
+# flat scan darkens at most two edges of the frame.
+MIN_DARK_FRAME_EDGES = 3
 MIN_SKEW_DEGREES = 0.2
 MAX_SKEW_DEGREES = 10.0
+SKEW_SEARCH_EDGE = 1000
+EDGE_TRIM = 0.005
 # Background estimates are never taken as darker than this, so that large dark
 # areas (a printed cover) are not "corrected" into white.
 MIN_BACKGROUND = 128
@@ -24,6 +30,12 @@ MIN_BACKGROUND = 128
 
 def _gray(pixels: Pixels) -> Pixels:
     return np.asarray(cv2.cvtColor(pixels, cv2.COLOR_RGB2GRAY), dtype=np.uint8)
+
+
+def _dark_frame_edges(gray: NDArray[Any], paper: float) -> int:
+    depth = max(2, min(gray.shape) // 100)
+    strips = (gray[:depth], gray[-depth:], gray[:, :depth], gray[:, -depth:])
+    return sum(paper - float(np.median(strip)) >= MIN_PAPER_CONTRAST for strip in strips)
 
 
 def _paper_corners(pixels: Pixels) -> NDArray[Any] | None:
@@ -41,8 +53,11 @@ def _paper_corners(pixels: Pixels) -> NDArray[Any] | None:
         return None
     inside = np.zeros(gray.shape, dtype=np.uint8)
     cv2.fillConvexPoly(inside, quad, 255)
-    contrast = float(np.median(gray[inside > 0])) - float(np.median(gray[inside == 0]))
-    return quad.reshape(4, 2).astype(np.float32) if contrast >= MIN_PAPER_CONTRAST else None
+    paper = float(np.median(gray[inside > 0]))
+    contrast = paper - float(np.median(gray[inside == 0]))
+    if contrast < MIN_PAPER_CONTRAST or _dark_frame_edges(gray, paper) < MIN_DARK_FRAME_EDGES:
+        return None
+    return quad.reshape(4, 2).astype(np.float32)
 
 
 def _crop_to_paper(pixels: Pixels) -> Pixels:
@@ -70,27 +85,41 @@ def _crop_to_paper(pixels: Pixels) -> Pixels:
     )
     target = np.array([(0, 0), (width, 0), (width, height), (0, height)], dtype=np.float32)
     matrix = cv2.getPerspectiveTransform(ordered, target)
-    return np.asarray(cv2.warpPerspective(pixels, matrix, (width, height)), dtype=np.uint8)
+    paper = np.asarray(cv2.warpPerspective(pixels, matrix, (width, height)), dtype=np.uint8)
+    # Corner estimates are only accurate to a few pixels; trim the table they let in.
+    trim = max(2, round(min(width, height) * EDGE_TRIM))
+    return paper[trim:-trim, trim:-trim]
+
+
+def _row_sharpness(ink: NDArray[Any], angle: float) -> float:
+    """How sharply ink separates into rows after rotating by `angle`."""
+    height, width = ink.shape
+    matrix = cv2.getRotationMatrix2D((width / 2, height / 2), angle, 1.0)
+    rows = cv2.warpAffine(ink, matrix, (width, height)).sum(axis=1, dtype=np.float64)
+    return float(np.square(np.diff(rows)).sum())
 
 
 def _skew_of(pixels: Pixels) -> float:
-    _, ink = cv2.threshold(_gray(pixels), 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
-    width = pixels.shape[1]
-    lines = cv2.HoughLinesP(
-        ink, 1, np.pi / 1800, threshold=width // 5, minLineLength=width // 4, maxLineGap=10
-    )
-    if lines is None:
+    gray = _gray(pixels)
+    scale = min(1.0, SKEW_SEARCH_EDGE / max(gray.shape))
+    small = cv2.resize(gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+    _, ink = cv2.threshold(small, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
+    ink = np.asarray(ink, dtype=np.uint8)
+
+    def best(angles: NDArray[Any]) -> float:
+        return float(max(angles, key=lambda a: _row_sharpness(ink, float(a))))
+
+    coarse = best(np.arange(-MAX_SKEW_DEGREES, MAX_SKEW_DEGREES + 0.25, 0.5))
+    angle = best(np.arange(coarse - 0.5, coarse + 0.55, 0.05))
+    level = _row_sharpness(ink, 0.0)
+    # Without clear rows (a picture, a blank page) there is nothing to straighten.
+    if abs(angle) > MAX_SKEW_DEGREES or _row_sharpness(ink, angle) <= level * 1.05:
         return 0.0
-    angles = [
-        float(np.degrees(np.arctan2(y1 - y0 if x1 >= x0 else y0 - y1, abs(x1 - x0))))
-        for x0, y0, x1, y1 in lines.reshape(-1, 4)
-    ]
-    level = [a for a in angles if abs(a) <= MAX_SKEW_DEGREES]
-    return float(np.median(level)) if level else 0.0
+    return round(angle, 2)
 
 
 def estimate_skew(image: Image.Image) -> float:
-    """Degrees the long horizontal lines are tilted; positive means clockwise."""
+    """Degrees the rows of the page are tilted; positive means clockwise."""
     return _skew_of(np.asarray(image.convert("RGB"), dtype=np.uint8))
 
 
@@ -132,6 +161,11 @@ def normalize(image: Image.Image) -> Image.Image:
 def normalize_page(page: Page, out_dir: Path) -> Page:
     out_dir.mkdir(parents=True, exist_ok=True)
     path = out_dir / f"{page.seq:04d}.jpg"
-    with Image.open(page.image_path) as image:
-        normalize(image).save(path, quality=92)
+    try:
+        with Image.open(page.image_path) as image:
+            normalize(image).save(path, quality=92)
+    except (OSError, ValueError, Image.DecompressionBombError, cv2.error) as error:
+        raise IngestError(
+            f"{page.source_name} page {page.source_page}: cannot process ({error})"
+        ) from error
     return page.model_copy(update={"image_path": path})

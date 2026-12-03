@@ -86,3 +86,26 @@ def test_loose_and_unknown_folders(tmp_path: Path) -> None:
         "Loose Sheets/tunes/t0001 - A.pdf",
         "Unknown/tunes/t0002 - B.pdf",
     ]
+
+
+def test_rewriting_removes_only_its_own_stale_files(tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    first = write_outputs(make_index(tmp_path, ["Old A", "Old B"], book="First"), out)
+    mine = out / "Books" / "mine.pdf"
+    mine.write_text("not ours")
+    second = write_outputs(make_index(tmp_path, ["New"], book="Second"), out)
+    assert not any((out / str(t.file)).exists() for t in first.tunes)
+    assert not (out / "Books" / "First").exists()
+    assert (out / str(second.tunes[0].file)).is_file()
+    assert mine.read_text() == "not ours"
+
+
+def test_old_index_cannot_make_it_delete_outside_the_output(tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    index = write_outputs(make_index(tmp_path, ["A"]), out)
+    outside = tmp_path / "keep.pdf"
+    outside.write_text("keep")
+    index.tunes[0].file = "../keep.pdf"
+    (out / "index.json").write_text(index.model_dump_json())
+    write_outputs(make_index(tmp_path, ["B"]), out)
+    assert outside.exists()

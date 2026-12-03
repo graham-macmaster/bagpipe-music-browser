@@ -2,9 +2,10 @@
 
 from collections import defaultdict
 from enum import StrEnum
+from itertools import pairwise
 
-from bagpipe.extraction.text import normalized
-from bagpipe.extraction.types import Attribution, Book, BookHint, PageResult
+from bagpipe.extraction.text import conflicting_titles, normalized
+from bagpipe.extraction.types import Attribution, Book, BookHint, PageResult, TuneRegion
 
 # A book whose first printed page number is above this is missing its beginning.
 _LATEST_NORMAL_START = 5
@@ -61,6 +62,33 @@ def _hinted_books(results: list[PageResult]) -> tuple[dict[int, str], dict[str, 
     return keys, found
 
 
+def _same_tune(first: TuneRegion, second: TuneRegion) -> bool:
+    return (
+        first.continues_on_next
+        and second.continues_from_previous
+        and not conflicting_titles(first.title, second.title)
+    )
+
+
+def _follow_continuations(results: list[PageResult], keys: dict[int, str]) -> None:
+    """A tune running across two pages shows they belong to the same book."""
+    ordered = sorted(results, key=lambda r: r.page.seq)
+    pairs = [
+        (before.page.seq, after.page.seq)
+        for before, after in pairwise(ordered)
+        if before.analysis
+        and after.analysis
+        and after.page.seq == before.page.seq + 1
+        and any(_same_tune(a, b) for a in before.analysis.tunes for b in after.analysis.tunes)
+    ]
+    for before_seq, after_seq in pairs:
+        if before_seq in keys:
+            keys.setdefault(after_seq, keys[before_seq])
+    for before_seq, after_seq in reversed(pairs):
+        if after_seq in keys:
+            keys.setdefault(before_seq, keys[after_seq])
+
+
 def attribute_books(
     results: list[PageResult],
     hint: SourceHint = SourceHint.AUTO,
@@ -86,6 +114,7 @@ def attribute_books(
                 candidates = set(found)
             if len(candidates) == 1:
                 keys[r.page.seq] = next(iter(candidates))
+        _follow_continuations(results, keys)
 
     unattributed = Attribution.LOOSE if hint is SourceHint.LOOSE else Attribution.UNKNOWN
     updated = [

@@ -2,8 +2,10 @@ from pathlib import Path
 
 import cv2
 import numpy as np
+import pytest
 from PIL import Image, ImageDraw
 
+from bagpipe.extraction.ingest import IngestError
 from bagpipe.extraction.normalize import estimate_skew, normalize, normalize_page
 from bagpipe.extraction.types import Page
 
@@ -68,3 +70,41 @@ def test_normalize_page_keeps_seq_and_writes_jpeg(tmp_path: Path) -> None:
     out = normalize_page(page, tmp_path / "pages")
     assert (out.seq, out.image_path.name) == (7, "0007.jpg")
     assert out.image_path.is_file()
+
+
+@pytest.mark.parametrize("footer", [False, True])
+def test_flat_scan_with_dark_banner_keeps_the_banner(footer: bool) -> None:
+    page = staff_page()
+    draw = ImageDraw.Draw(page)
+    draw.rectangle((0, 0, 999, 250), fill=(20, 20, 20))
+    draw.rectangle((300, 100, 700, 150), fill="white")
+    if footer:
+        draw.rectangle((0, 1250, 999, 1399), fill=(20, 20, 20))
+    assert normalize(page).size == page.size
+
+
+def test_undecodable_page_names_the_source(tmp_path: Path) -> None:
+    (tmp_path / "raw.png").write_bytes(b"broken")
+    page = Page(seq=1, source_name="scan.pdf", source_page=1, image_path=tmp_path / "raw.png")
+    with pytest.raises(IngestError, match=r"scan\.pdf"):
+        normalize_page(page, tmp_path / "pages")
+
+
+@pytest.mark.parametrize("tilt", [-8, -3, -0.5, 1, 4])
+def test_skew_is_measured_accurately(tilt: float) -> None:
+    tilted = staff_page().rotate(tilt, expand=True, fillcolor="white")
+    # PIL rotates anticlockwise; estimate_skew reports clockwise as positive.
+    assert estimate_skew(tilted) == pytest.approx(-tilt, abs=0.25)
+
+
+def test_solid_dark_areas_do_not_cause_rotation() -> None:
+    page = staff_page()
+    ImageDraw.Draw(page).rectangle((0, 0, 999, 250), fill=(20, 20, 20))
+    assert abs(estimate_skew(page)) < 0.2
+
+
+def test_no_sliver_of_table_is_left_around_the_page() -> None:
+    photo = on_dark_table(staff_page()).rotate(3, fillcolor=(40, 30, 20))
+    out = np.array(normalize(photo).convert("L"))
+    for edge in (out[0], out[-1], out[:, 0], out[:, -1]):
+        assert (edge < 200).mean() < 0.01

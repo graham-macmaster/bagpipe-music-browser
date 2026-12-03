@@ -25,9 +25,9 @@ sent to the Claude API to be read.
 
 Output goes to `Books/<title>/tunes/`, `Loose Sheets/tunes/` or `Unknown/tunes/`,
 and `index.json` is the record of what was found. Results are cached in
-`<out>/.work`, so rerunning the same command only reads pages not yet read. Use a
-new output folder if you change `--hint` or `--book-title`, so old PDFs are not
-mixed with new ones.
+`<out>/.work`, so rerunning the same command only reads pages not yet read. A rerun
+replaces the tune PDFs that the previous run listed in `index.json`; other files in
+the folder are left alone.
 
 Exit codes: 0 success, 1 declined, 2 could not run or budget reached, 3 some pages
 failed.

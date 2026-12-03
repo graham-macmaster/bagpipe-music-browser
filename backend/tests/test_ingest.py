@@ -66,3 +66,15 @@ def test_missing_file_and_empty_directory_are_errors(tmp_path: Path) -> None:
     (tmp_path / "empty").mkdir()
     with pytest.raises(IngestError, match="empty"):
         count_pages([tmp_path / "empty"])
+
+
+@pytest.mark.parametrize("name", ["huge.pdf", "huge.png"])
+def test_oversized_pages_are_capped(tmp_path: Path, name: str) -> None:
+    # A phone photo saved as a 72 dpi PDF would otherwise render at over 200 MP.
+    Image.new("RGB", (3024, 4032), "white").save(tmp_path / "photo.png")
+    if name.endswith(".pdf"):
+        Image.new("RGB", (3024, 4032), "white").save(tmp_path / name, resolution=72)
+    else:
+        Image.new("RGB", (4500, 6000), "white").save(tmp_path / name)
+    [page] = ingest([tmp_path / name], tmp_path / "out")
+    assert max(load(page.image_path).size) == 5000
