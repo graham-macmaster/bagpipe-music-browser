@@ -1,5 +1,6 @@
 """Join the regions found on each page into tunes."""
 
+import re
 from dataclasses import dataclass
 
 from bagpipe.extraction.text import conflicting_titles, in_reading_order, normalized
@@ -24,16 +25,16 @@ class _Draft:
 
 
 # Names of piobaireachd movements, which are printed like titles.
-_MOVEMENTS = {
-    "urlar", "ground", "thumb", "variation", "var", "siubhal", "dithis", "taorludh",
-    "taorluath", "leumluath", "crunluath", "crunluaith", "crunluadh",
-}  # fmt: skip
-_MOVEMENT_WORDS = _MOVEMENTS | {"doubling", "singling", "trebling", "and", "a", "mach", "breabach"}
+_MOVEMENTS = {"urlar", "ground", "thumb", "variation", "var", "siubhal", "dithis"}
+# Taorluath, leumluath and crunluath are each spelled many ways: -luth, -ludh, -luaith...
+_GRACE_MOVEMENT = re.compile(r"(taor|tar|leum|crun)l(u|ua|uai)(th|dh)")
+_MOVEMENT_FILLER = {"doubling", "singling", "trebling", "and", "a", "mach", "breabach"}
 
 
 def _is_movement_heading(title: str | None) -> bool:
     words = [w for w in normalized(title or "").split() if not w.isdigit()]
-    return bool(words) and set(words) <= _MOVEMENT_WORDS and not _MOVEMENTS.isdisjoint(words)
+    named = {w for w in words if w in _MOVEMENTS or _GRACE_MOVEMENT.fullmatch(w)}
+    return bool(named) and set(words) <= named | _MOVEMENT_FILLER
 
 
 def _continuing_movement(draft: _Draft, region: TuneRegion) -> TuneRegion:

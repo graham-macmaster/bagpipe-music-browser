@@ -113,7 +113,17 @@ def piob(title: str | None, **kwargs: Any) -> TuneRegion:
 
 
 @pytest.mark.parametrize(
-    "heading", ["Taorludh and Crunluath", "Crunluath a Mach", "Variation 2", "Siubhal"]
+    "heading",
+    [
+        "Taorludh and Crunluath",
+        "Taorludh and Crunludh",
+        "Taorluth Doubling",
+        "Leumluth",
+        "Crunluth a Mach",
+        "Crunluath a Mach",
+        "Variation 2",
+        "Siubhal",
+    ],
 )
 def test_a_movement_heading_is_not_a_new_piobaireachd(heading: str) -> None:
     [tune] = assemble_tunes(
