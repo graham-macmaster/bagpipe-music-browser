@@ -29,7 +29,6 @@ def reply(
         "arranger": None,
         "tune_type": "march",
         "time_signature": "2/4",
-        "parts": 4,
         "continues_from_previous": False,
         "continues_on_next": False,
         "confidence": confidence,
@@ -94,6 +93,9 @@ def test_request_shape(page_jpeg: Path) -> None:
     assert call["betas"] == ["server-side-fallback-2026-07-01"]
     assert call["output_config"]["format"]["type"] == "json_schema"
     assert "tool_choice" not in call
+    # Part counts proved unreliable, so they are not asked for.
+    assert "parts" not in json.dumps(call["output_config"]["format"]["schema"])
+    assert "parts:" not in call["messages"][0]["content"][1]["text"]
     assert "1000 x 2000" in call["messages"][0]["content"][1]["text"]
 
 

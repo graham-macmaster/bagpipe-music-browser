@@ -23,8 +23,13 @@ def test_tune_spanning_two_pages_is_one_tune() -> None:
     assert (tunes[0].composer, tunes[0].confidence, tunes[0].flags) == (
         "MacKay",
         Confidence.MEDIUM,
-        ["check_parts"],
+        [],
     )
+
+
+def test_parts_are_left_for_a_person_to_fill_in() -> None:
+    [tune] = assemble_tunes([page(1, tunes=[region()])])
+    assert tune.parts is None
 
 
 def test_ids_follow_page_then_vertical_order() -> None:
@@ -77,7 +82,7 @@ def test_continuation_joins_even_if_the_earlier_page_did_not_look_cut_off() -> N
         [page(1, tunes=[region("Highland Wedding")]), page(2, tunes=[region(None, from_prev=True)])]
     )
     assert [s.page_seq for s in tune.segments] == [1, 2]
-    assert tune.flags == ["check_parts"]
+    assert tune.flags == []
 
 
 @pytest.mark.parametrize(
@@ -134,7 +139,7 @@ def test_untitled_music_at_the_top_of_the_next_page_continues_the_tune() -> None
         [page(1, tunes=[region("Highland Wedding")]), page(2, tunes=[region(None)])]
     )
     assert [s.page_seq for s in tune.segments] == [1, 2]
-    assert tune.flags == ["assumed_continuation", "check_parts"]
+    assert tune.flags == ["assumed_continuation"]
 
 
 def test_untitled_music_of_another_type_is_not_joined() -> None:
@@ -146,39 +151,6 @@ def test_untitled_music_of_another_type_is_not_joined() -> None:
 def test_untitled_music_with_a_composer_is_its_own_tune() -> None:
     pages = [page(1, tunes=[region("A")]), page(2, tunes=[region(None, composer="B")])]
     assert len(assemble_tunes(pages)) == 2
-
-
-def counted(title: str | None, parts: int | None, tune_type: TuneType = TuneType.MARCH) -> Any:
-    return region(title).model_copy(update={"parts": parts, "tune_type": tune_type})
-
-
-def test_parts_add_up_across_pages() -> None:
-    [tune] = assemble_tunes(
-        [page(1, tunes=[counted("Highland Wedding", 3)]), page(2, tunes=[counted(None, 3)])]
-    )
-    assert tune.parts == 6
-    assert "check_parts" not in tune.flags
-
-
-def test_a_page_with_no_part_count_leaves_the_total_unknown() -> None:
-    [tune] = assemble_tunes(
-        [page(1, tunes=[counted("A", 3)]), page(2, tunes=[counted(None, None)])]
-    )
-    assert tune.parts is None
-    assert "check_parts" in tune.flags
-
-
-def test_multi_page_piobaireachd_parts_are_not_guessed() -> None:
-    # A movement can straddle pages, so per-page counts cannot simply be added.
-    piobaireachd = TuneType.PIOBAIREACHD
-    [tune] = assemble_tunes(
-        [
-            page(1, tunes=[counted("Lament", 2, piobaireachd)]),
-            page(2, tunes=[counted(None, 3, piobaireachd)]),
-        ]
-    )
-    assert tune.parts is None
-    assert "check_parts" in tune.flags
 
 
 def test_a_guessed_type_does_not_split_a_tune_with_the_same_time_signature() -> None:

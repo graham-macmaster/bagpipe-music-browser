@@ -93,7 +93,7 @@ def test_continuation_carries_the_book_to_a_page_without_a_header(header_first: 
     )
     assert {r.attribution for r in results} == {Attribution.BOOK}
     [tune] = assemble_tunes(results)
-    assert (tune.title, tune.flags) == ("Lament", ["check_parts"])
+    assert (tune.title, tune.flags) == ("Lament", [])
 
 
 def test_different_titles_do_not_carry_the_book() -> None:

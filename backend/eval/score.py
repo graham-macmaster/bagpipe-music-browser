@@ -18,7 +18,7 @@ from bagpipe.extraction.types import Tune
 
 GOLDEN = Path(__file__).parent / "golden"
 MATCH_RATIO = 0.8
-FIELDS = ("title", "tune_type", "time_signature", "parts", "pages")
+FIELDS = ("title", "tune_type", "time_signature", "pages")
 
 
 def _pages(tune: Tune) -> list[int]:

@@ -78,6 +78,16 @@ def test_multi_page_tune_gives_multi_page_pdf(tmp_path: Path) -> None:
     assert (round(width), round(height)) == (96, 60)
 
 
+def test_stale_files_are_removed_even_if_the_old_index_has_another_shape(tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    first = write_outputs(make_index(tmp_path, ["Old"]), out)
+    old = json.loads((out / "index.json").read_text())
+    old["pages"][0]["a_field_since_removed"] = 1
+    (out / "index.json").write_text(json.dumps(old))
+    write_outputs(make_index(tmp_path, ["New"]), out)
+    assert not (out / str(first.tunes[0].file)).exists()
+
+
 def test_loose_and_unknown_folders(tmp_path: Path) -> None:
     index = make_index(tmp_path, ["A", "B"])
     index.tunes[0].attribution, index.tunes[0].book_key = Attribution.LOOSE, None

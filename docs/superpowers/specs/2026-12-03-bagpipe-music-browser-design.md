@@ -109,6 +109,13 @@ Graham picked approach 1.
 - Drive layout: book pages/tunes under `Books/<Book Title>/...`; loose sheets under
   `Loose Sheets/<import date or provenance>/...`.
 
+## Decided after testing on real pages
+- **Number of parts is entered by a person, not detected.** Automatic counting was
+  unreliable; title, composer and tune type matter more and read well. The field and
+  its search filter stay. It starts empty, is edited in review, and a person's
+  value must never be overwritten by reprocessing. This replaces "parts count" in
+  page analysis below.
+
 ## Calls made by the builder after review
 - Unreviewed tunes **are searchable**, shown with an "unreviewed" badge and a filter
   to hide them. An import is usable immediately; nothing wrong is hidden.

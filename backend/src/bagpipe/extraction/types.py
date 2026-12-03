@@ -60,7 +60,6 @@ class TuneRegion(Model):
     arranger: str | None
     tune_type: TuneType | None
     time_signature: str | None
-    parts: int | None
     continues_from_previous: bool
     continues_on_next: bool
     confidence: Confidence
@@ -116,7 +115,7 @@ class Tune(Model):
     arranger: str | None
     tune_type: TuneType | None
     time_signature: str | None
-    parts: int | None
+    parts: int | None  # filled in by a person; automatic counting was unreliable
     confidence: Confidence
     attribution: Attribution
     book_key: str | None

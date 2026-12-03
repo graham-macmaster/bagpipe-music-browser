@@ -31,7 +31,6 @@ def region(
         arranger=None,
         tune_type=None,
         time_signature=None,
-        parts=None,
         continues_from_previous=from_prev,
         continues_on_next=on_next,
         confidence=confidence,

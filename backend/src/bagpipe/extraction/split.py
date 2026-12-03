@@ -1,11 +1,11 @@
 """Write one PDF per tune, plus the index."""
 
+import json
 import re
 import unicodedata
 from pathlib import Path
 
 from PIL import Image
-from pydantic import ValidationError
 
 from bagpipe.extraction.types import Attribution, Box, Index, Tune
 
@@ -60,11 +60,12 @@ def _folder(tune: Tune, index: Index) -> Path:
 
 
 def _previous_files(out_dir: Path) -> set[str]:
+    """Files listed by an earlier run, whatever version of the index it wrote."""
     try:
-        previous = Index.model_validate_json((out_dir / "index.json").read_text(encoding="utf-8"))
-    except (FileNotFoundError, ValidationError):
+        previous = json.loads((out_dir / "index.json").read_text(encoding="utf-8"))
+        return {t["file"] for t in previous["tunes"] if isinstance(t.get("file"), str)}
+    except (FileNotFoundError, ValueError, KeyError, TypeError, AttributeError):
         return set()
-    return {t.file for t in previous.tunes if t.file}
 
 
 def _remove_stale(out_dir: Path, stale: set[str]) -> None:
