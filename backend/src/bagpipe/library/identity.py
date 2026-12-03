@@ -36,7 +36,7 @@ def _new_identity(tune: Tune) -> TuneIdentity:
     )
 
 
-def _refresh(session: Session, identity_id: int) -> None:
+def refresh_identity(session: Session, identity_id: int) -> None:
     """Describe an identity from its settings, or delete it if it has none."""
     identity = session.get_one(TuneIdentity, identity_id)
     members = list(
@@ -122,13 +122,13 @@ def link_tune(session: Session, tune: Tune) -> None:
     tune.identity = target
     session.add(tune)
     session.flush()
-    _refresh(session, target.id)
+    refresh_identity(session, target.id)
     if previous and previous != target.id:
-        _refresh(session, previous)
+        refresh_identity(session, previous)
     _suggest(session, tune)
 
 
-def _own_tune(session: Session, user_id: int, tune_id: int) -> Tune:
+def own_tune(session: Session, user_id: int, tune_id: int) -> Tune:
     tune = session.get(Tune, tune_id)
     if tune is None or tune.user_id != user_id:
         raise LookupError(f"no tune {tune_id}")
@@ -137,7 +137,7 @@ def _own_tune(session: Session, user_id: int, tune_id: int) -> Tune:
 
 def set_identity(session: Session, user_id: int, tune_id: int, identity_id: int | None) -> Tune:
     """A person's grouping decision: join `identity_id`, or None to stand alone."""
-    tune = _own_tune(session, user_id, tune_id)
+    tune = own_tune(session, user_id, tune_id)
     previous = tune.identity_id
     if identity_id is None:
         target = _new_identity(tune) if _shared(session, tune) else tune.identity
@@ -154,9 +154,9 @@ def set_identity(session: Session, user_id: int, tune_id: int, identity_id: int 
             IdentitySuggestion.tune_id == tune.id, ~IdentitySuggestion.dismissed
         )
     )
-    _refresh(session, target.id)
+    refresh_identity(session, target.id)
     if previous != target.id:
-        _refresh(session, previous)
+        refresh_identity(session, previous)
     return tune
 
 
