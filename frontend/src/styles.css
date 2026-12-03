@@ -35,6 +35,11 @@ body,
   height: 100%;
   margin: 0;
 }
+/* The page reaches the screen's edges; keep clear of a notch at the sides. */
+.app {
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
 body {
   background: var(--bg);
   color: var(--text);

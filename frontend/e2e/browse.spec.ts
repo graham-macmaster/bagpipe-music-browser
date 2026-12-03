@@ -169,3 +169,30 @@ test("Space turns pages on the music stand", async ({ page }) => {
   await page.keyboard.press("Space");
   await expect(page.getByTestId("counter")).toHaveText("page 2 of 2");
 });
+
+test("nothing hides behind a notch with the phone on its side", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "only Chromium can pretend to have a notch");
+  const side = 59; // iPhone Dynamic Island, landscape
+  const session = await page.context().newCDPSession(page);
+  await session.send("Emulation.setSafeAreaInsetsOverride", {
+    insets: { left: side, right: side, bottom: 21 },
+  });
+  // Wide enough for two columns, and narrow enough for one.
+  for (const width of [852, 700]) {
+    await page.setViewportSize({ width, height: 393 });
+    for (const address of ["/", "/?tune=1"]) {
+      await page.goto(address);
+      await expect(page.locator(address === "/" ? ".row" : ".sheet").first()).toBeVisible();
+      const hidden = await page.evaluate(
+        (side) =>
+          [...document.querySelectorAll("input, button, .button, h1, header p, .row, .sheet")]
+            .filter((e) => e.checkVisibility({ visibilityProperty: true }))
+            .map((e) => ({ what: e.className || e.tagName, box: e.getBoundingClientRect() }))
+            .filter(({ box }) => box.left < side || box.right > innerWidth - side)
+            .map(({ what }) => what),
+        side,
+      );
+      expect(hidden, `${address} at ${width}`).toEqual([]);
+    }
+  }
+});
