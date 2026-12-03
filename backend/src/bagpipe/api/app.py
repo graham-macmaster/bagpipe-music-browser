@@ -1,6 +1,6 @@
-"""Local HTTP API. There is no sign-in yet, so it must only listen on this machine."""
+"""HTTP API and web app. Open beyond this computer only with a passcode."""
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -13,6 +13,8 @@ from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
 from bagpipe.api import schemas
+from bagpipe.api.auth import add_auth
+from bagpipe.api.web import DEFAULT_WEB_DIR, add_web
 from bagpipe.extraction.split import crop_rect
 from bagpipe.extraction.types import Box
 from bagpipe.library import search as library_search
@@ -28,7 +30,7 @@ from bagpipe.library.models import (
     TuneIdentity,
 )
 
-_HOSTS = ["localhost", "127.0.0.1"]
+LOCAL_HOSTS = ("localhost", "127.0.0.1")
 Id = Annotated[int, PathParam(ge=1, le=schemas.MAX_ID)]
 
 
@@ -66,13 +68,21 @@ def _segment(segment: Segment) -> schemas.SegmentOut:
     return schemas.SegmentOut(page_id=segment.page_id, box=box, crop=crop, size=size)
 
 
-def create_app(engine: Engine) -> FastAPI:
+def create_app(
+    engine: Engine,
+    *,
+    require_passcode: bool = False,
+    hosts: Sequence[str] = LOCAL_HOSTS,
+    web_dir: Path = DEFAULT_WEB_DIR,
+) -> FastAPI:
     with Session(engine) as session, session.begin():
         user_id = local_user(session)
 
     app = FastAPI(title="Bagpipe Music Browser")
+    add_auth(app, engine, user_id, required=require_passcode)
     # Refusing other host names stops web pages reaching this API by DNS rebinding.
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=_HOSTS)
+    # Added last so that it runs first.
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=[h.lower() for h in hosts])
 
     @app.exception_handler(LookupError)
     def not_found(request: Request, error: LookupError) -> JSONResponse:
@@ -207,4 +217,5 @@ def create_app(engine: Engine) -> FastAPI:
             raise LookupError(f"no page {page_id}")
         return _served(page.parent.root_path, page.image_path)
 
+    add_web(app, web_dir)
     return app

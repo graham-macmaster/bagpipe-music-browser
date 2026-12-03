@@ -39,3 +39,17 @@ def test_serve_listens_only_on_this_machine(
     monkeypatch.setattr("uvicorn.run", lambda app, **options: started.update(options))
     assert main(["serve", "--port", "8123"]) == 0
     assert started == {"host": "127.0.0.1", "port": 8123}
+
+
+def test_lan_needs_a_passcode(
+    fresh_database: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    started: dict[str, object] = {}
+    monkeypatch.setattr("uvicorn.run", lambda app, **options: started.update(options))
+    assert main(["serve", "--lan"]) == 2
+    assert "bagpipe passcode" in capsys.readouterr().err and not started
+    monkeypatch.setattr("getpass.getpass", lambda prompt: "open sesame")
+    assert main(["passcode"]) == 0
+    assert main(["serve", "--lan", "--port", "8124"]) == 0
+    assert started == {"host": "0.0.0.0", "port": 8124}
+    assert ".local:8124" in capsys.readouterr().out

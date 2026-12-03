@@ -11,13 +11,14 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from bagpipe.api.app import create_app
+from bagpipe.api.network import lan_hosts
 from bagpipe.extraction.analyze import PageAnalyzer
 from bagpipe.extraction.books import SourceHint
 from bagpipe.extraction.cost import estimate_cost
 from bagpipe.extraction.ingest import IngestError, count_pages
 from bagpipe.extraction.pipeline import Analyzer, BudgetExceeded, run_pipeline
 from bagpipe.extraction.split import write_outputs
-from bagpipe.library.access import set_passcode
+from bagpipe.library.access import has_passcode, set_passcode
 from bagpipe.library.db import database_url, local_user, make_engine, migrate
 from bagpipe.library.load import LoadError, load_output
 
@@ -50,8 +51,11 @@ def _parser() -> argparse.ArgumentParser:
         action="store_true",
         help="remove tunes of files the folder no longer holds",
     )
-    serve = commands.add_parser("serve", help="serve the library API on this machine")
+    serve = commands.add_parser("serve", help="serve the web app")
     serve.add_argument("--port", type=int, default=8000)
+    serve.add_argument(
+        "--lan", action="store_true", help="also serve your home network, behind the passcode"
+    )
     commands.add_parser("passcode", help="set the passcode that `serve --lan` asks for")
     return parser
 
@@ -127,11 +131,27 @@ def _serve(args: argparse.Namespace) -> int:
     url = database_url()
     try:
         migrate(url)
-        app = create_app(make_engine(url))
+        engine = make_engine(url)
+        if args.lan:
+            with Session(engine) as session, session.begin():
+                protected = has_passcode(session, local_user(session))
+            if not protected:
+                engine.dispose()
+                return _fail("set a passcode first with `bagpipe passcode`")
+            _, hosts = lan_hosts()
+            app = create_app(engine, require_passcode=True, hosts=hosts)
+        else:
+            app = create_app(engine)
     except OperationalError:
         return _fail("cannot reach the database; is `docker compose up -d` running?")
-    # No sign-in yet: never listen beyond this machine.
-    uvicorn.run(app, host="127.0.0.1", port=args.port)
+    if args.lan:
+        print("On other devices on this network, open:")
+        for host in hosts:
+            if host not in ("localhost", "127.0.0.1"):
+                print(f"  http://{host}:{args.port}")
+        print("The connection is not encrypted; use this only on a network you trust.", flush=True)
+    # Without a passcode, never listen beyond this machine.
+    uvicorn.run(app, host="0.0.0.0" if args.lan else "127.0.0.1", port=args.port)
     return 0
 
 
