@@ -1,0 +1,140 @@
+"""A throwaway library of made-up tunes, served for the browser tests.
+
+    uv run python -m tests.ui_server --port 8765 [--passcode "open sesame"]
+"""
+
+import argparse
+import tempfile
+from pathlib import Path
+
+import uvicorn
+from PIL import Image, ImageDraw
+from sqlalchemy import create_engine, make_url, text
+from sqlalchemy.orm import Session
+
+from bagpipe.api.app import create_app
+from bagpipe.extraction.split import write_outputs
+from bagpipe.extraction.types import (
+    Attribution,
+    Book,
+    Box,
+    Confidence,
+    Index,
+    PageResult,
+    Segment,
+    Tune,
+    TuneType,
+)
+from bagpipe.library.access import set_passcode
+from bagpipe.library.db import database_url, local_user, make_engine, migrate
+from bagpipe.library.load import load_output
+from tests.builders import page
+
+BOOK = "Example Collection"
+
+
+def _draw(path: Path, headings: list[tuple[str, float]]) -> None:
+    """A page of staff lines with a title at the top of each box."""
+    image = Image.new("RGB", (1200, 1700), "white")
+    pen = ImageDraw.Draw(image)
+    for title, top in headings:
+        y = int(top * 1700) + 10
+        pen.text((400, y), title, fill="black", font_size=48)
+        for staff in range(3):
+            for line in range(5):
+                level = y + 90 + staff * 90 + line * 12
+                pen.line((90, level, 1110, level), fill="black", width=2)
+            for note in range(14):
+                x = 130 + note * 70
+                level = y + 90 + staff * 90 + (note % 5) * 12
+                pen.ellipse((x, level - 7, x + 18, level + 7), fill="black")
+    image.save(path, quality=90)
+
+
+def _library(folder: Path) -> Index:
+    # (title, page, top of box, type, book)
+    entries: list[tuple[str, int, float, TuneType, bool]] = [
+        ("A Sample March", 1, 0.05, TuneType.MARCH, False),
+        ("Sample Reel", 3, 0.05, TuneType.REEL, True),
+        ("Sample Reel", 4, 0.05, TuneType.REEL, False),
+    ]
+    entries += [
+        (f"Exercise {n:02}", 5 + n // 4, 0.03 + 0.24 * (n % 4), TuneType.JIG, False)
+        for n in range(20)
+    ]
+    work = folder / ".work" / "pages"
+    work.mkdir(parents=True)
+    results: list[PageResult] = []
+    for seq in range(1, 10):
+        image = work / f"{seq:04d}.jpg"
+        headings = [(title, top) for title, at, top, _, _ in entries if at == seq]
+        _draw(image, headings or [("(continued)", 0.05)])
+        in_book = seq == 3
+        result = page(
+            seq,
+            f"sample{seq}.jpg",
+            printed="12" if in_book else None,
+            attribution=Attribution.BOOK if in_book else Attribution.LOOSE,
+            book_key="example" if in_book else None,
+            image_path=image,
+        )
+        result.page.source_page = 1
+        result.page.source_sha256 = f"sample-{seq}"
+        results.append(result)
+    tunes = []
+    for number, (title, at, top, kind, in_book) in enumerate(entries, 1):
+        height = 0.4 if at < 5 else 0.22
+        segments = [Segment(page_seq=at, box=Box(x0=0.05, y0=top, x1=0.95, y1=top + height))]
+        if title == "A Sample March":
+            segments.append(Segment(page_seq=2, box=Box(x0=0.05, y0=0.05, x1=0.95, y1=0.45)))
+        tunes.append(
+            Tune(
+                id=f"t{number:04d}",
+                segments=segments,
+                title=title,
+                composer="A. Sample" if number < 4 else None,
+                arranger=None,
+                tune_type=kind,
+                time_signature="6/8" if kind is TuneType.JIG else "2/4",
+                parts=None,
+                confidence=Confidence.HIGH,
+                attribution=Attribution.BOOK if in_book else Attribution.LOOSE,
+                book_key="example" if in_book else None,
+                printed_page_number="12" if in_book else None,
+                flags=[],
+            )
+        )
+    book = Book(key="example", title=BOOK, editor=None, volume="1", is_partial=True)
+    return Index(books=[book], pages=results, tunes=tunes, cost_usd=0)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--port", type=int, required=True)
+    parser.add_argument("--passcode")
+    args = parser.parse_args()
+
+    server = make_url(database_url())
+    name = f"bagpipe_ui_{args.port}"
+    admin = create_engine(server.set(database="postgres"), isolation_level="AUTOCOMMIT")
+    with admin.connect() as connection:
+        connection.execute(text(f"DROP DATABASE IF EXISTS {name} WITH (FORCE)"))
+        connection.execute(text(f"CREATE DATABASE {name}"))
+    admin.dispose()
+    url = server.set(database=name).render_as_string(hide_password=False)
+    migrate(url)
+    engine = make_engine(url)
+    with tempfile.TemporaryDirectory() as temporary:
+        folder = Path(temporary) / "library"
+        write_outputs(_library(folder), folder)
+        with Session(engine) as session, session.begin():
+            user = local_user(session)
+            load_output(session, user, folder)
+            if args.passcode:
+                set_passcode(session, user, args.passcode)
+        app = create_app(engine, require_passcode=bool(args.passcode))
+        uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning")
+
+
+if __name__ == "__main__":
+    main()

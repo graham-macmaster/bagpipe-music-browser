@@ -1,7 +1,7 @@
 # bagpipe
 
 Splits scans and photos of pipe music into one PDF per tune, then lets you search
-them across books.
+them across books and play from them.
 
 ## Setup
 
@@ -39,9 +39,10 @@ The output contains copyrighted music. Keep it on your machine; never commit it.
 ## Library
 
     uv run bagpipe load work/run1     # add (or update) an extract output folder
-    uv run bagpipe serve              # API on http://127.0.0.1:8000
+    (cd ../frontend && npm install && npm run build)   # once, and after updates
+    uv run bagpipe serve              # the app, on http://127.0.0.1:8000
 
-Try it in a browser at `http://127.0.0.1:8000/docs`, or:
+The API is described at `http://127.0.0.1:8000/docs`, for example:
 
     curl 'http://127.0.0.1:8000/api/search?q=foxhunter'
     curl 'http://127.0.0.1:8000/api/search?tune_type=reel&time_signature=2/2'
@@ -59,10 +60,33 @@ can be filtered on; `/api/tunes/{id}/pdf` returns the sheet music.
   that is no longer found is kept and flagged `missing_from_reload`.
 - If a folder no longer holds files it was loaded with, `load` stops; `--replace`
   removes their tunes. Folders made by earlier versions must be extracted again.
-- There is no sign-in yet, so the API only listens on this machine.
+- Without `--lan` the server only listens on this computer.
 - `BAGPIPE_DATABASE_URL` selects another database.
 
+## Tablets and phones
+
+    uv run bagpipe passcode           # at least 6 characters
+    uv run bagpipe serve --lan        # prints the address to open on other devices
+
+- Every device, this computer included, asks for the passcode once and stays
+  signed in for 90 days. Setting a new passcode signs every device out.
+- **The connection is not encrypted.** Someone on the same Wi-Fi could capture the
+  passcode, so do not reuse an important one, use only a network you trust, and do
+  not forward the port from your router.
+- The computer must be awake. macOS may ask you to allow incoming connections.
+- The music stand view cannot always keep the screen on over a plain connection;
+  if the screen sleeps, lengthen the tablet's auto-lock.
+- Turn pages by swiping, tapping the left or right third, or with arrow or page
+  keys (as sent by Bluetooth pedals). Tap the middle for Close.
+
 ## Develop
+
+The web app is in `../frontend`:
+
+    npm run dev        # live reload; needs `uv run bagpipe serve` running too
+    npm run lint && npm run typecheck && npm test
+    npm run build && npm run e2e      # real browsers; first: npx playwright install
+
 
 Tests need the database running; each run creates and drops its own.
 
