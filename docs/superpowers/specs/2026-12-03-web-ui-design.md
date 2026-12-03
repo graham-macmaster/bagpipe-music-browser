@@ -127,3 +127,15 @@ on silently and mention auto-lock in the documentation.
 Component structure, styling details, exact breakpoints, the shape of any API
 additions the screens need, how the built frontend is packaged and served, the
 passcode and session mechanism within the rules above, and test tooling.
+
+## Builder's calls after review (correctable)
+
+- Page turning on the music stand stays within the current tune; each page is
+  fitted whole to the screen.
+- The source switcher shows every source of a tune, even when the filters matched
+  only some of them.
+- Choosing a composer from the list matches that name exactly.
+- The on-screen crop gets the same padding and edge adjustment as the split PDF,
+  so notes are not clipped.
+- With `--lan`, the passcode covers every API route and the generated `/docs`
+  pages, not only what the screens use.
