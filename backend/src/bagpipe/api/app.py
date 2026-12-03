@@ -8,28 +8,62 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi import Path as PathParam
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, JSONResponse
+from PIL import Image
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
 from bagpipe.api import schemas
+from bagpipe.extraction.split import crop_rect
+from bagpipe.extraction.types import Box
 from bagpipe.library import search as library_search
 from bagpipe.library.db import local_user
 from bagpipe.library.edit import update_tune
 from bagpipe.library.identity import dismiss_suggestion, own_tune, set_identity
-from bagpipe.library.models import Book, IdentitySuggestion, Page, TuneIdentity
+from bagpipe.library.models import (
+    Book,
+    IdentitySuggestion,
+    Page,
+    Segment,
+    Tune,
+    TuneIdentity,
+)
 
 _HOSTS = ["localhost", "127.0.0.1"]
 Id = Annotated[int, PathParam(ge=1, le=schemas.MAX_ID)]
 
 
+def _within(root: str, relative: str | None) -> Path | None:
+    """A file that is really there, inside an import folder and never outside it."""
+    if not relative:
+        return None
+    folder = Path(root).resolve()
+    path = (folder / relative).resolve()
+    return path if path.is_relative_to(folder) and path.is_file() else None
+
+
 def _served(root: str, relative: str | None, **headers: Any) -> FileResponse:
-    """A file from an import folder, never from outside it."""
-    if relative:
-        folder = Path(root).resolve()
-        path = (folder / relative).resolve()
-        if path.is_relative_to(folder) and path.is_file():
-            return FileResponse(path, headers={"Cache-Control": "private"}, **headers)
-    raise HTTPException(404, "file is no longer available")
+    path = _within(root, relative)
+    if path is None:
+        raise HTTPException(404, "file is no longer available")
+    return FileResponse(path, headers={"Cache-Control": "private"}, **headers)
+
+
+def _segment(segment: Segment) -> schemas.SegmentOut:
+    box = (segment.x0, segment.y0, segment.x1, segment.y1)
+    path = _within(segment.page.parent.root_path, segment.page.image_path)
+    crop: tuple[float, float, float, float] | None = None
+    size: tuple[int, int] | None = None
+    if path:
+        try:
+            with Image.open(path) as image:
+                width, height = size = image.size
+                left, top, right, bottom = crop_rect(
+                    image, Box(x0=box[0], y0=box[1], x1=box[2], y1=box[3])
+                )
+            crop = (left / width, top / height, right / width, bottom / height)
+        except (OSError, ValueError):
+            size = None
+    return schemas.SegmentOut(page_id=segment.page_id, box=box, crop=crop, size=size)
 
 
 def create_app(engine: Engine) -> FastAPI:
@@ -64,10 +98,16 @@ def create_app(engine: Engine) -> FastAPI:
         )
         return schemas.TuneDetail(
             **schemas.Setting.of(tune).model_dump(),
-            segments=[
-                schemas.SegmentOut(page_id=s.page_id, box=(s.x0, s.y0, s.x1, s.y1))
-                for s in tune.segments
+            segments=[_segment(s) for s in tune.segments],
+            settings=[
+                schemas.Setting.of(t)
+                for t in session.scalars(
+                    select(Tune)
+                    .where(Tune.user_id == user_id, Tune.identity_id == tune.identity_id)
+                    .order_by(Tune.id)
+                )
             ],
+            pdf_available=_within(tune.parent.root_path, tune.file_path) is not None,
             suggestions=[
                 schemas.Suggestion(
                     id=s.id,

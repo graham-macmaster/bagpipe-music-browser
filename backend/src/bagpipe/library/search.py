@@ -16,7 +16,8 @@ _SIMILAR = 0.45
 @dataclass
 class Query:
     q: str = ""
-    composer: str | None = None
+    composer: str | None = None  # any part of the name
+    composer_exact: str | None = None
     tune_type: str | None = None
     time_signature: str | None = None
     parts: int | None = None
@@ -39,6 +40,7 @@ def _filters(user_id: int, query: Query) -> list[ColumnElement[bool]]:
     if query.composer:
         found.append(Tune.composer.icontains(query.composer, autoescape=True))
     exact: Iterable[tuple[InstrumentedAttribute[Any], object]] = (
+        (Tune.composer, query.composer_exact),
         (Tune.tune_type, query.tune_type),
         (Tune.time_signature, query.time_signature),
         (Tune.parts, query.parts),

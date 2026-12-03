@@ -5,7 +5,7 @@ import pypdfium2 as pdfium
 import pytest
 from PIL import Image
 
-from bagpipe.extraction.split import safe_name, write_outputs
+from bagpipe.extraction.split import _crop, crop_rect, safe_name, write_outputs
 from bagpipe.extraction.types import (
     Attribution,
     Book,
@@ -135,3 +135,15 @@ def test_crop_does_not_slice_into_the_neighbouring_tune(tmp_path: Path) -> None:
     rows = [min(crop.crop((0, y, crop.width, y + 1)).tobytes()) for y in range(crop.height)]
     assert rows[0] > 200 and rows[-1] > 200
     assert sum(r < 100 for r in rows) == pytest.approx(190, abs=2)  # the tune, whole
+
+
+def test_crop_rect_is_what_the_pdf_uses(tmp_path: Path) -> None:
+    path = tmp_path / "page.png"
+    image = Image.new("RGB", (400, 600), "white")
+    image.paste("black", (0, 296, 400, 310))  # print just where the box ends
+    image.save(path)
+    box = Box(x0=0.1, y0=0.1, x1=0.9, y1=0.5)
+    left, top, right, bottom = crop_rect(image, box)
+    assert _crop(path, box).size == (right - left, bottom - top)
+    assert (left, right) == (36, 364)
+    assert bottom <= 296 or bottom >= 310

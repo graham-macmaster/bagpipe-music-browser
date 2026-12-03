@@ -167,3 +167,47 @@ def test_foreign_host_header_is_refused(api: Api) -> None:
     response = api.client.get("/api/search", headers={"Host": "evil.example"})
     assert response.status_code == 400
     assert api.client.get("/api/search", headers={"Host": "127.0.0.1:8000"}).status_code == 200
+
+
+def test_detail_gives_crop_and_size(api: Api) -> None:
+    [segment] = api.client.get(f"/api/tunes/{api.tunes[0]}").json()["segments"]
+    assert segment["size"] == [200, 300]
+    assert segment["crop"] == pytest.approx([0.09, 0.09, 0.91, 0.31], abs=0.005)
+
+
+@pytest.mark.parametrize("damage", ["gone", "broken"])
+def test_missing_image_gives_null_crop_not_an_error(api: Api, damage: str) -> None:
+    for image in (api.folder / ".work" / "pages").iterdir():
+        if damage == "gone":
+            image.unlink()
+        else:
+            image.write_bytes(b"not a picture")
+    response = api.client.get(f"/api/tunes/{api.tunes[0]}")
+    assert response.status_code == 200
+    [segment] = response.json()["segments"]
+    assert (segment["crop"], segment["size"]) == (None, None)
+
+
+def test_detail_lists_every_setting_of_the_tune(api: Api) -> None:
+    url = f"/api/tunes/{api.tunes[1]}"
+    assert [s["id"] for s in api.client.get(url).json()["settings"]] == [api.tunes[1]]
+    first = api.client.get(f"/api/tunes/{api.tunes[0]}").json()
+    api.client.put(f"{url}/identity", json={"identity_id": first["identity_id"]})
+    assert [s["id"] for s in api.client.get(url).json()["settings"]] == api.tunes
+
+
+def test_pdf_available_is_false_when_the_file_is_gone(api: Api) -> None:
+    url = f"/api/tunes/{api.tunes[0]}"
+    assert api.client.get(url).json()["pdf_available"] is True
+    for pdf in api.folder.rglob("*.pdf"):
+        pdf.unlink()
+    assert api.client.get(url).json()["pdf_available"] is False
+
+
+def test_composer_exact_is_the_whole_name(api: Api) -> None:
+    def total(**params: str) -> int:
+        return int(api.client.get("/api/search", params=params).json()["total"])
+
+    assert total(composer="Gray") == 1
+    assert total(composer_exact="Gray") == 0
+    assert total(composer_exact="Ann Gray") == 1

@@ -35,18 +35,23 @@ def _blank_row_near(band: Image.Image, row: int, reach: int) -> int:
     return row
 
 
+def crop_rect(image: Image.Image, box: Box) -> tuple[int, int, int, int]:
+    """The pixels (left, top, right, bottom) that show the tune in `box`."""
+    width, height = image.size
+    left = round(max(0.0, box.x0 - PADDING) * width)
+    right = round(min(1.0, box.x1 + PADDING) * width)
+    top = round(max(0.0, box.y0 - PADDING) * height)
+    bottom = round(min(1.0, box.y1 + PADDING) * height)
+    band = image.crop((left, 0, right, height)).convert("L")
+    reach = round(REACH * height)
+    top = _blank_row_near(band, top, reach)
+    bottom = _blank_row_near(band, bottom - 1, reach) + 1
+    return left, top, right, bottom
+
+
 def _crop(image_path: Path, box: Box) -> Image.Image:
     with Image.open(image_path) as image:
-        width, height = image.size
-        left = round(max(0.0, box.x0 - PADDING) * width)
-        right = round(min(1.0, box.x1 + PADDING) * width)
-        top = round(max(0.0, box.y0 - PADDING) * height)
-        bottom = round(min(1.0, box.y1 + PADDING) * height)
-        band = image.crop((left, 0, right, height)).convert("L")
-        reach = round(REACH * height)
-        top = _blank_row_near(band, top, reach)
-        bottom = _blank_row_near(band, bottom - 1, reach) + 1
-        return image.crop((left, top, right, bottom)).convert("RGB")
+        return image.crop(crop_rect(image, box)).convert("RGB")
 
 
 def _folder(tune: Tune, index: Index) -> Path:

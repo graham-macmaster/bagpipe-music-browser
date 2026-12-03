@@ -25,6 +25,7 @@ class Request(BaseModel):
 class SearchParams(Request):
     q: Text = ""
     composer: Text | None = None
+    composer_exact: Text | None = None
     tune_type: Text | None = None
     time_signature: Text | None = None
     parts: int | None = Field(None, ge=1, le=MAX_ID)
@@ -104,6 +105,9 @@ class Results(BaseModel):
 class SegmentOut(BaseModel):
     page_id: int
     box: tuple[float, float, float, float]
+    # What to show of the page, and its pixel size; None if the image cannot be read.
+    crop: tuple[float, float, float, float] | None
+    size: tuple[int, int] | None
 
 
 class Suggestion(BaseModel):
@@ -117,6 +121,8 @@ class Suggestion(BaseModel):
 class TuneDetail(Setting):
     segments: list[SegmentOut]
     suggestions: list[Suggestion]
+    settings: list[Setting]  # every setting of this tune, this one included
+    pdf_available: bool
 
 
 class BookOut(BaseModel):
