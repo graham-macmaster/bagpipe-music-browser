@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from bagpipe.extraction import types
 from bagpipe.extraction.books import is_partial
+from bagpipe.library.identity import link_tune
 from bagpipe.library.matching import search_text, title_key
 from bagpipe.library.models import Book, Import, Page, Segment, Tune, TuneIdentity
 
@@ -184,17 +185,6 @@ def _apply(tune: Tune, new: types.Tune, pages: dict[int, Page], books: dict[str,
     ]
 
 
-def _own_identity(session: Session, tune: Tune) -> None:
-    tune.identity = TuneIdentity(
-        user_id=tune.user_id,
-        title=tune.title,
-        search_title=title_key(tune.title),
-        composer=tune.composer,
-        tune_type=tune.tune_type,
-    )
-    session.add(tune)
-
-
 def _delete_unused(session: Session, user_id: int) -> None:
     for identity in session.scalars(
         select(TuneIdentity).where(
@@ -269,8 +259,10 @@ def load_output(
             tune = Tune(user_id=user_id, edited_fields=[], reviewed=False)
             report.added += 1
         _apply(tune, new, pages, books)
-        if tune.identity is None:
-            _own_identity(session, tune)
+        if tune.identity_locked:
+            session.flush()
+        else:
+            link_tune(session, tune)
 
     written = {t.file for t in index.tunes}
     for tune in candidates:
