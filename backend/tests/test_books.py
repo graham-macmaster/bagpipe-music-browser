@@ -93,7 +93,7 @@ def test_continuation_carries_the_book_to_a_page_without_a_header(header_first: 
     )
     assert {r.attribution for r in results} == {Attribution.BOOK}
     [tune] = assemble_tunes(results)
-    assert (tune.title, tune.flags) == ("Lament", [])
+    assert (tune.title, tune.flags) == ("Lament", ["check_parts"])
 
 
 def test_different_titles_do_not_carry_the_book() -> None:
@@ -104,3 +104,13 @@ def test_different_titles_do_not_carry_the_book() -> None:
         ]
     )
     assert results[1].attribution is Attribution.UNKNOWN
+
+
+def test_bare_second_page_gets_the_book_without_a_cut_off_signal() -> None:
+    results, _ = attribute_books(
+        [
+            page(1, "a.jpg", hint="Guards", tunes=[region("Lament")]),
+            page(2, "b.jpg", tunes=[region(None, from_prev=True)]),
+        ]
+    )
+    assert results[1].attribution is Attribution.BOOK

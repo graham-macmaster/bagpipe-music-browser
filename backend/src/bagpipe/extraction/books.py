@@ -4,8 +4,8 @@ from collections import defaultdict
 from enum import StrEnum
 from itertools import pairwise
 
-from bagpipe.extraction.text import conflicting_titles, normalized
-from bagpipe.extraction.types import Attribution, Book, BookHint, PageResult, TuneRegion
+from bagpipe.extraction.text import conflicting_titles, in_reading_order, normalized
+from bagpipe.extraction.types import Attribution, Book, BookHint, PageResult
 
 # A book whose first printed page number is above this is missing its beginning.
 _LATEST_NORMAL_START = 5
@@ -62,12 +62,15 @@ def _hinted_books(results: list[PageResult]) -> tuple[dict[int, str], dict[str, 
     return keys, found
 
 
-def _same_tune(first: TuneRegion, second: TuneRegion) -> bool:
-    return (
-        first.continues_on_next
-        and second.continues_from_previous
-        and not conflicting_titles(first.title, second.title)
-    )
+def _carries_over(before: PageResult, after: PageResult) -> bool:
+    """True if the first tune on `after` carries on the last tune on `before`."""
+    if not (before.analysis and before.analysis.tunes and after.analysis and after.analysis.tunes):
+        return False
+    if after.page.seq != before.page.seq + 1:
+        return False
+    last = in_reading_order(before.analysis.tunes)[-1]
+    first = in_reading_order(after.analysis.tunes)[0]
+    return first.continues_from_previous and not conflicting_titles(last.title, first.title)
 
 
 def _follow_continuations(results: list[PageResult], keys: dict[int, str]) -> None:
@@ -76,10 +79,7 @@ def _follow_continuations(results: list[PageResult], keys: dict[int, str]) -> No
     pairs = [
         (before.page.seq, after.page.seq)
         for before, after in pairwise(ordered)
-        if before.analysis
-        and after.analysis
-        and after.page.seq == before.page.seq + 1
-        and any(_same_tune(a, b) for a in before.analysis.tunes for b in after.analysis.tunes)
+        if _carries_over(before, after)
     ]
     for before_seq, after_seq in pairs:
         if before_seq in keys:

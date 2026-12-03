@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from bagpipe.extraction.text import conflicting_titles
+from bagpipe.extraction.text import conflicting_titles, in_reading_order
 from bagpipe.extraction.types import Confidence, PageResult, Segment, Tune, TuneRegion
 
 _RANK = {Confidence.LOW: 0, Confidence.MEDIUM: 1, Confidence.HIGH: 2}
@@ -14,8 +14,8 @@ class _Draft:
     flags: set[str]
 
     def accepts(self, result: PageResult, region: TuneRegion) -> bool:
-        last, last_region = self.parts[-1]
-        if not last_region.continues_on_next or result.page.seq != last.page.seq + 1:
+        last, _ = self.parts[-1]
+        if result.page.seq != last.page.seq + 1:
             return False
         if (result.attribution, result.book_key) != (last.attribution, last.book_key):
             return False
@@ -28,13 +28,13 @@ def _drafts(results: list[PageResult]) -> list[_Draft]:
     for result in sorted(results, key=lambda r: r.page.seq):
         if result.analysis is None:
             continue
-        for region in sorted(result.analysis.tunes, key=lambda t: (t.box.y0, t.box.x0)):
+        for position, region in enumerate(in_reading_order(result.analysis.tunes)):
             flags = set(result.analysis.flags)
             if region.continues_from_previous:
-                open_draft = next((d for d in reversed(drafts) if d.accepts(result, region)), None)
-                if open_draft:
-                    open_draft.parts.append((result, region))
-                    open_draft.flags |= flags
+                # Only a page's first tune can carry on the previous page's last one.
+                if position == 0 and drafts and drafts[-1].accepts(result, region):
+                    drafts[-1].parts.append((result, region))
+                    drafts[-1].flags |= flags
                     continue
                 flags.add("orphan_continuation")
             drafts.append(_Draft([(result, region)], flags))
@@ -45,6 +45,9 @@ def _tune(number: int, draft: _Draft) -> Tune:
     first_page, _ = draft.parts[0]
     regions = [region for _, region in draft.parts]
     flags = set(draft.flags)
+    if len(regions) > 1:
+        # Each page is read alone, so no page has seen every part.
+        flags.add("check_parts")
     if regions[-1].continues_on_next:
         flags.add("incomplete")
     title = next((r.title for r in regions if r.title), None)
