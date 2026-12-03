@@ -176,6 +176,10 @@ class PageAnalyzer:
         self.model = model
         self.escalation_model = escalation_model
 
+    @property
+    def fingerprint(self) -> str:
+        return f"{self.model}|{self.escalation_model}|{INSTRUCTIONS}"
+
     def analyze(self, image_path: Path) -> tuple[PageAnalysis, float]:
         data, width, height = _encode(image_path)
         try:

@@ -11,7 +11,8 @@ register_heif_opener()
 def two_page_pdf(tmp_path: Path) -> Path:
     path = tmp_path / "book.pdf"
     first = Image.new("RGB", (200, 300), "white")
-    second = Image.new("RGB", (200, 300), "gray")
+    second = Image.new("RGB", (200, 300), "white")
+    second.paste((0, 0, 0), (50, 50, 150, 90))
     first.save(path, save_all=True, append_images=[second])
     return path
 
