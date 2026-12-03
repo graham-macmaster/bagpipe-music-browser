@@ -2,8 +2,8 @@
 
 from dataclasses import dataclass
 
-from bagpipe.extraction.text import conflicting_titles, in_reading_order
-from bagpipe.extraction.types import Confidence, PageResult, Segment, Tune, TuneRegion
+from bagpipe.extraction.text import conflicting_titles, in_reading_order, normalized
+from bagpipe.extraction.types import Confidence, PageResult, Segment, Tune, TuneRegion, TuneType
 
 _RANK = {Confidence.LOW: 0, Confidence.MEDIUM: 1, Confidence.HIGH: 2}
 
@@ -23,6 +23,30 @@ class _Draft:
         return not conflicting_titles(title, region.title)
 
 
+# Names of piobaireachd movements, which are printed like titles.
+_MOVEMENTS = {
+    "urlar", "ground", "thumb", "variation", "var", "siubhal", "dithis", "taorludh",
+    "taorluath", "leumluath", "crunluath", "crunluaith", "crunluadh",
+}  # fmt: skip
+_MOVEMENT_WORDS = _MOVEMENTS | {"doubling", "singling", "trebling", "and", "a", "mach", "breabach"}
+
+
+def _is_movement_heading(title: str | None) -> bool:
+    words = [w for w in normalized(title or "").split() if not w.isdigit()]
+    return bool(words) and set(words) <= _MOVEMENT_WORDS and not _MOVEMENTS.isdisjoint(words)
+
+
+def _continuing_movement(draft: _Draft, region: TuneRegion) -> TuneRegion:
+    """Mark a region that is really a later movement of `draft` as continuing it."""
+    if (
+        region.composer is None
+        and _is_movement_heading(region.title)
+        and any(r.tune_type is TuneType.PIOBAIREACHD for _, r in draft.parts)
+    ):
+        return region.model_copy(update={"continues_from_previous": True, "title": None})
+    return region
+
+
 def _drafts(results: list[PageResult]) -> list[_Draft]:
     drafts: list[_Draft] = []
     for result in sorted(results, key=lambda r: r.page.seq):
@@ -30,6 +54,8 @@ def _drafts(results: list[PageResult]) -> list[_Draft]:
             continue
         for position, region in enumerate(in_reading_order(result.analysis.tunes)):
             flags = set(result.analysis.flags)
+            if position == 0 and drafts:
+                region = _continuing_movement(drafts[-1], region)
             if region.continues_from_previous:
                 # Only a page's first tune can carry on the previous page's last one.
                 if position == 0 and drafts and drafts[-1].accepts(result, region):

@@ -1,7 +1,9 @@
+from typing import Any
+
 import pytest
 
 from bagpipe.extraction.assemble import assemble_tunes
-from bagpipe.extraction.types import Attribution, Confidence
+from bagpipe.extraction.types import Attribution, Confidence, TuneRegion, TuneType
 from tests.builders import page, region
 
 
@@ -99,3 +101,29 @@ def test_only_the_last_tune_on_a_page_can_be_continued() -> None:
         ]
     )
     assert [len(t.segments) for t in tunes] == [1, 1, 1]
+
+
+def piob(title: str | None, **kwargs: Any) -> TuneRegion:
+    return region(title, **kwargs).model_copy(update={"tune_type": TuneType.PIOBAIREACHD})
+
+
+@pytest.mark.parametrize(
+    "heading", ["Taorludh and Crunluath", "Crunluath a Mach", "Variation 2", "Siubhal"]
+)
+def test_a_movement_heading_is_not_a_new_piobaireachd(heading: str) -> None:
+    [tune] = assemble_tunes(
+        [page(1, tunes=[piob("MacCrimmon's Lament")]), page(2, tunes=[piob(heading)])]
+    )
+    assert [s.page_seq for s in tune.segments] == [1, 2]
+
+
+@pytest.mark.parametrize(
+    "first,second",
+    [
+        (region("A March"), region("Doubling")),  # not after a piobaireachd
+        (piob("Lament"), piob("The Ground of Glenfinnan")),  # a real title
+        (piob("Lament"), piob("Variation 2", composer="Someone")),
+    ],
+)
+def test_other_titles_still_start_a_new_tune(first: TuneRegion, second: TuneRegion) -> None:
+    assert len(assemble_tunes([page(1, tunes=[first]), page(2, tunes=[second])])) == 2

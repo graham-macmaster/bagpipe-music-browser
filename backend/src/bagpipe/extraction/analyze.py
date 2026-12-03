@@ -45,14 +45,15 @@ Report what is on the page.
 kind: cover, title, index, music or other.
 printed_page_number: the page number printed on the page.
 book_hint: the book's title, editor and volume, only from visible evidence such
-as a cover, title page or running header or footer. Use null for loose or
+as a cover, title page or running header or footer, including a collection name
+printed at the foot of a page. Use null for loose or
 handwritten sheets and whenever the page does not show which book it is from.
 
 tunes: one entry per tune, top to bottom. Empty for pages without music.
 - box: pixel coordinates (x0, y0 top-left; x1, y1 bottom-right) of one region
   covering the whole tune, from its title through its last staff, including
   composer lines and part endings.
-- title, composer, arranger: as printed.
+- title, composer, arranger: as printed. Leave "continued" out of a title.
 - tune_type: march, retreat_march, strathspey, reel, jig, hornpipe, slow_air,
   piobaireachd, waltz, polka or other.
 - time_signature: such as 2/4, 6/8, 3/4, 4/4 or 9/8. Write C as 4/4 and cut
@@ -62,6 +63,13 @@ tunes: one entry per tune, top to bottom. Empty for pages without music.
 - continues_from_previous: true if the tune started on an earlier page.
 - continues_on_next: true if the tune is cut off by the end of this page.
   A continuation with no title of its own has a null title.
+  Tunes often run over several pages. Music at the top of a page with no tune
+  title above it, or headed "continued", carries on an earlier tune.
+  Section headings are part of a tune and are never titles: Urlar, Ground,
+  Doubling, Thumb Variation, Siubhal, Dithis, Variation 1, Taorludh, Leumluath,
+  Crunluath, A Mach and the like. They never start a new region. A page that
+  opens with such a heading and no tune title is a continuation, as is any notes
+  or key to the playing of its movements at the end of the tune.
 - confidence: low if the boundaries or title are doubtful or the page is hard to
   read, medium if other details are doubtful, otherwise high.
 
