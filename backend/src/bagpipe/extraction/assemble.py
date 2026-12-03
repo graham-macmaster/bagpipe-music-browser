@@ -51,9 +51,15 @@ def _untitled_continuation(draft: _Draft, region: TuneRegion) -> bool:
     """Untitled music of a matching kind, which the page reading did not mark."""
     if region.continues_from_previous or region.title or region.composer:
         return False
-    return region.tune_type is None or all(
+    same_type = region.tune_type is None or all(
         r.tune_type in (None, region.tune_type) for _, r in draft.parts
     )
+    # A page with no header gives only a guess at the type, so a matching time
+    # signature is enough on its own.
+    same_time = region.time_signature is not None and any(
+        r.time_signature == region.time_signature for _, r in draft.parts
+    )
+    return same_type or same_time
 
 
 def _drafts(results: list[PageResult]) -> list[_Draft]:

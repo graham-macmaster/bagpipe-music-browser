@@ -179,3 +179,16 @@ def test_multi_page_piobaireachd_parts_are_not_guessed() -> None:
     )
     assert tune.parts is None
     assert "check_parts" in tune.flags
+
+
+def test_a_guessed_type_does_not_split_a_tune_with_the_same_time_signature() -> None:
+    def tune(title: str | None, tune_type: TuneType) -> Any:
+        return region(title).model_copy(update={"tune_type": tune_type, "time_signature": "2/4"})
+
+    [joined] = assemble_tunes(
+        [
+            page(1, tunes=[tune("Highland Wedding", TuneType.MARCH)]),
+            page(2, tunes=[tune(None, TuneType.REEL)]),
+        ]
+    )
+    assert joined.tune_type is TuneType.MARCH

@@ -58,7 +58,12 @@ tunes: one entry per tune, top to bottom. Empty for pages without music.
   piobaireachd, waltz, polka or other.
 - time_signature: such as 2/4, 6/8, 3/4, 4/4 or 9/8. Write C as 4/4 and cut
   common time as 2/2.
-- parts: the number of parts. For piobaireachd count the ground plus each
+- parts: how many parts of the tune END on this page. A part ends at a double
+  bar line (a thick bar line, usually with repeat dots), so count those at the
+  ends of sections, not lines of music or bars. A part often takes two lines, or
+  more: two lines with one double bar line at the end of the second are one part.
+  First and second endings belong to the same part, even though each may finish
+  with its own double bar line. For piobaireachd count the ground plus each
   variation.
 - continues_from_previous: true if the tune started on an earlier page.
 - continues_on_next: true if the tune is cut off by the end of this page.
