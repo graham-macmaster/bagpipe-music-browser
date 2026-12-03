@@ -1,6 +1,7 @@
 """`bagpipe` command line."""
 
 import argparse
+import getpass
 import sys
 from pathlib import Path
 
@@ -16,6 +17,7 @@ from bagpipe.extraction.cost import estimate_cost
 from bagpipe.extraction.ingest import IngestError, count_pages
 from bagpipe.extraction.pipeline import Analyzer, BudgetExceeded, run_pipeline
 from bagpipe.extraction.split import write_outputs
+from bagpipe.library.access import set_passcode
 from bagpipe.library.db import database_url, local_user, make_engine, migrate
 from bagpipe.library.load import LoadError, load_output
 
@@ -50,6 +52,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     serve = commands.add_parser("serve", help="serve the library API on this machine")
     serve.add_argument("--port", type=int, default=8000)
+    commands.add_parser("passcode", help="set the passcode that `serve --lan` asks for")
     return parser
 
 
@@ -132,6 +135,27 @@ def _serve(args: argparse.Namespace) -> int:
     return 0
 
 
+def _passcode() -> int:
+    url = database_url()
+    first = getpass.getpass("New passcode: ")
+    if getpass.getpass("Again: ") != first:
+        return _fail("the two passcodes differ; nothing changed")
+    try:
+        migrate(url)
+        engine = make_engine(url)
+        try:
+            with Session(engine) as session, session.begin():
+                set_passcode(session, local_user(session), first)
+        finally:
+            engine.dispose()
+    except ValueError as error:
+        return _fail(str(error))
+    except OperationalError:
+        return _fail("cannot reach the database; is `docker compose up -d` running?")
+    print("Passcode set. Devices signed in with an earlier one are signed out.")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
@@ -139,6 +163,8 @@ def main(argv: list[str] | None = None) -> int:
             return _load(args)
         if args.command == "serve":
             return _serve(args)
+        if args.command == "passcode":
+            return _passcode()
         return _extract(args)
     except (IngestError, BudgetExceeded) as error:
         return _fail(str(error))

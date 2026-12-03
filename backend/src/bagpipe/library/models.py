@@ -23,6 +23,19 @@ class User(Base):
     email: Mapped[str] = mapped_column(unique=True)
 
 
+class Access(Base):
+    """A user's passcode, and the key that signs their sessions."""
+
+    __tablename__ = "access"
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, autoincrement=False
+    )
+    salt: Mapped[bytes]
+    passcode_hash: Mapped[bytes]
+    secret: Mapped[bytes]
+
+
 class Import(Base):
     __tablename__ = "imports"
     __table_args__ = (UniqueConstraint("user_id", "root_path"),)
