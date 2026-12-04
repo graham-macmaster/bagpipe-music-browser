@@ -8,3 +8,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
+
+// jsdom has no scrolling, and says so each time the router asks.
+window.scrollTo = () => undefined;

@@ -3,7 +3,8 @@
 uv run python -m tests.ui_server --port 8765 [--passcode "open sesame"] [--drive]
 
 With --drive the files are in a stand-in for Google Drive, and the pages of three
-exercises have been put in its trash.
+exercises have been put in its trash. Claude is stood in for too, and there is a
+new file to pick for each browser: "pick-desktop", "pick-tablet", "pick-phone".
 """
 
 import argparse
@@ -13,6 +14,7 @@ import shutil
 import tempfile
 from pathlib import Path
 
+import httpx
 import uvicorn
 from PIL import Image, ImageDraw
 from sqlalchemy import Engine, create_engine, make_url, select, text
@@ -39,6 +41,7 @@ from bagpipe.storage.fake import FakeStorage
 from bagpipe.storage.push import push
 from bagpipe.storage.vault import seal
 from tests.builders import page
+from tests.jobs.support import FakeReader, analysis, make_pdf
 
 BOOK = "Example Collection"
 
@@ -126,7 +129,16 @@ def _to_drive(engine: Engine, user: int, sources: Path, temporary: Path) -> Fake
     push(lambda: Session(engine), user, fake, [sources])
     config = temporary / "config"
     config.mkdir(exist_ok=True)
-    (config / "google.json").write_text('{"client_id": "i", "client_secret": "s"}')
+    (config / "google.json").write_text(
+        '{"client_id": "i", "client_secret": "s", "api_key": "k", "app_id": "1"}'
+    )
+    for browser in ("desktop", "tablet", "phone"):
+        new = make_pdf(temporary / f"{browser}.pdf", 2)
+        new.write_bytes(new.read_bytes() + f"%{browser}".encode())  # each its own file
+        # Known ids, which the stubbed picker hands back.
+        meta = {"name": f"New {browser} tunes.pdf", "parent": None, "trashed": False}
+        fake._write(f"pick-{browser}", meta)
+        shutil.copyfile(new, fake.root / f"pick-{browser}")
     with Session(engine) as session, session.begin():
         session.add(StorageConnection(user_id=user, provider="google", refresh_token=seal("r")))
         for seq in (5, 6, 7):  # one for each browser the tests run in
@@ -134,6 +146,10 @@ def _to_drive(engine: Engine, user: int, sources: Path, temporary: Path) -> Fake
             fake.trash(page.image_file_id or "")
     shutil.rmtree(temporary / "library")
     return fake
+
+
+def _google(request: httpx.Request) -> httpx.Response:
+    return httpx.Response(200, json={"access_token": "short", "expires_in": 3600})
 
 
 def main() -> None:
@@ -157,6 +173,7 @@ def main() -> None:
         # Never this machine's own settings or cache.
         os.environ["BAGPIPE_CONFIG_DIR"] = str(Path(temporary) / "config")
         os.environ["BAGPIPE_CACHE_DIR"] = str(Path(temporary) / "cache")
+        os.environ["BAGPIPE_WORK_DIR"] = str(Path(temporary) / "work")
         folder = Path(temporary) / "library"
         sources = Path(temporary) / "sources"
         sources.mkdir()
@@ -168,7 +185,12 @@ def main() -> None:
                 set_passcode(session, user, args.passcode)
         if args.drive:
             fake = _to_drive(engine, user, sources, Path(temporary))
-            app = create_app(engine, storage=lambda session: fake)
+            app = create_app(
+                engine,
+                storage=lambda session: fake,
+                reader=FakeReader(says=lambda page: analysis(f"Fresh Tune {page}")),
+                config_http=httpx.Client(transport=httpx.MockTransport(_google)),
+            )
         else:
             app = create_app(engine, require_passcode=bool(args.passcode))
         uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning")

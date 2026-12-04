@@ -1,6 +1,7 @@
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
 
+import { AddScreen } from "../add/AddScreen";
 import { DriveStatus } from "../drive/DriveStatus";
 import { TunePane } from "../tune/TunePane";
 import { Filters } from "./Filters";
@@ -52,7 +53,7 @@ export function SearchScreen() {
   }, [text, address, update]);
 
   return (
-    <div className="screen" data-open={search.tune !== undefined}>
+    <div className="screen" data-open={inTune || search.view === "add"}>
       <aside className="list">
         <div className="search-bar">
           <input
@@ -67,7 +68,7 @@ export function SearchScreen() {
         </div>
         <ResultList
           search={search}
-          choose={(tune) => update({ tune }, { replace: false })}
+          choose={(tune) => update({ tune, view: undefined }, { replace: false })}
           clear={() => {
             setText("");
             void navigate({
@@ -78,10 +79,15 @@ export function SearchScreen() {
             });
           }}
         />
-        <DriveStatus failed={search.drive === "failed"} />
+        <DriveStatus
+          failed={search.drive === "failed"}
+          add={() => update({ view: "add", tune: undefined }, { replace: false })}
+        />
       </aside>
       <main className="pane">
-        {search.tune === undefined ? (
+        {search.view === "add" ? (
+          <AddScreen back={() => update({ view: undefined })} />
+        ) : search.tune === undefined ? (
           <p className="notice">Choose a tune to see its music.</p>
         ) : (
           <TunePane key={search.tune} tuneId={search.tune} search={search} update={update} />
