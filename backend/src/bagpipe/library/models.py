@@ -104,6 +104,8 @@ class Job(Base):
     state: Mapped[str]  # waiting, reading, sending, batch, done, failed, paused, stopped
     reason: Mapped[str | None]
     batch_id: Mapped[str | None]
+    # The estimate for a batch sent, or perhaps sent, and not yet collected.
+    reserved_usd: Mapped[float] = mapped_column(default=0, server_default="0")
     tunes: Mapped[int] = mapped_column(default=0)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 

@@ -1,9 +1,11 @@
 from pathlib import Path
 
 import pytest
+from sqlalchemy.orm import Session
 
 from bagpipe.extraction.analyze import Attempt
 from bagpipe.jobs import advance as jobs
+from bagpipe.library.models import Job
 from tests.jobs.support import FakeReader, World, analysis, page_of
 
 
@@ -119,3 +121,52 @@ def test_stop_cancels_and_keeps_finished_pages(world: World, batching: Batching)
     world.run(job)
     assert batching.sent[-1] == ["p2-1", "p3-1"]
     assert world.job(job).state == "done"
+
+
+def test_files_sharing_a_limit_count_what_is_already_sent(world: World, batching: Batching) -> None:
+    batching.done = False
+    first = world.add(3, limit=0.17, batch=True)
+    other = world.add(3, name="Jigs.pdf", batch=True)
+    with world.session() as session, session.begin():
+        session.get_one(Job, other).run_id = session.get_one(Job, first).run_id
+    # Room for either file's batch, not both.
+    jobs.advance(world.context, first)
+    assert jobs.advance(world.context, other) == 60
+    assert len(batching.sent) == 1
+    assert world.job(other).state == "reading"
+    batching.done = True
+    world.run(first)
+    world.run(other)
+    # What the first really cost leaves no room for the second.
+    assert (world.job(other).state, world.job(other).reason) == ("paused", "limit")
+    assert len(batching.sent) == 1
+
+
+def test_death_right_after_collecting_does_not_strand_the_job(
+    world: World, batching: Batching, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    batching.doubtful = {1}
+    job = world.add(2, batch=True)
+    jobs.advance(world.context, job)
+    commit, results = Session.commit, batching.results
+    collecting: list[bool] = []
+
+    def noted(batch_id: str, images: dict[str, Path]) -> dict[str, Attempt]:
+        collecting.append(True)
+        return results(batch_id, images)
+
+    def die_after_collect(session: Session) -> None:
+        commit(session)
+        if collecting:
+            collecting.clear()
+            raise KeyboardInterrupt
+
+    monkeypatch.setattr(batching, "results", noted)
+
+    monkeypatch.setattr(Session, "commit", die_after_collect)
+    with pytest.raises(KeyboardInterrupt):
+        jobs.advance(world.context, job)
+    monkeypatch.setattr(Session, "commit", commit)
+    world.run(job, steps=20)
+    assert world.job(job).state == "done"
+    assert batching.sent == [["p1-1", "p2-1"], ["p1-2"]]

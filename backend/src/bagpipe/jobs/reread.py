@@ -84,7 +84,11 @@ def pending_pages(session: Session, user_id: int) -> set[int]:
 
 def _being_read(session: Session, user_id: int) -> set[int]:
     jobs = session.scalars(
-        select(Job).where(Job.user_id == user_id, Job.kind == "reread", Job.state.in_(_UNFINISHED))
+        select(Job).where(
+            Job.user_id == user_id,
+            Job.kind == "reread",
+            or_(Job.state.in_(_UNFINISHED), (Job.state == "stopped") & Job.batch_id.is_not(None)),
+        )
     )
     found: set[int] = set()
     for job in jobs:

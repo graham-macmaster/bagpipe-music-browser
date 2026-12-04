@@ -1,5 +1,6 @@
 """Reading many pages as Message Batches: half price, but it may take hours."""
 
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from bagpipe.extraction.analyze import AnalysisError, Attempt, combine
@@ -73,8 +74,21 @@ def _collect(context: Context, session: Session, job: Job, pages: list[Page]) ->
         else:
             row.analysis = analysis.model_dump(mode="json")
         row.draft = None
-    job.batch_id = None
+    job.batch_id, job.reserved_usd = None, 0
+    # In the same commit: a job left "batch" with no batch could never send again.
+    session.execute(
+        update(Job).where(Job.id == job.id, Job.state == "batch").values(state="reading")
+    )
     session.commit()
+
+
+def _others_out(session: Session, job: Job) -> tuple[float, bool]:
+    """What the run's other files have out, and whether any of it is still coming."""
+    others = session.scalars(
+        select(Job).where(Job.run_id == job.run_id, Job.id != job.id, Job.reserved_usd > 0)
+    ).all()
+    coming = any(o.state in ("sending", "batch", "stopped") for o in others)
+    return sum(o.reserved_usd for o in others), coming
 
 
 def step(context: Context, session: Session, job: Job, pages: list[Page]) -> float | None:
@@ -84,7 +98,6 @@ def step(context: Context, session: Session, job: Job, pages: list[Page]) -> flo
         if not context.reader.ended(job.batch_id):
             return POLL_SECONDS
         _collect(context, session, job, wanted)
-        move(context, job.id, ("batch",), state="reading")
         return 0
     if job.state == "sending":
         # It may or may not have arrived, and sending again may pay twice.
@@ -102,17 +115,22 @@ def step(context: Context, session: Session, job: Job, pages: list[Page]) -> flo
     per_page = escalation_cost() if second else estimate_cost(1)
     needed = len(group) * per_page * BATCH_DISCOUNT * _MARGIN
     run = session.get_one(Run, job.run_id)
-    if spent(session, run.id) + needed > run.limit_usd:
+    used = spent(session, run.id)
+    out, coming = _others_out(session, job)
+    if used + out + needed > run.limit_usd:
+        # What is out often costs less than reserved, so there may be room later.
+        if coming and used + needed <= run.limit_usd:
+            return POLL_SECONDS
         move(context, job.id, ACTIVE, state="paused", reason="limit")
         return 0
     model = ESCALATION_MODEL if second else FIRST_PASS_MODEL
     items = [(_custom_id(p, second), p.image_path, model) for p in group]
-    if not move(context, job.id, ("reading",), state="sending"):
+    if not move(context, job.id, ("reading",), state="sending", reserved_usd=needed):
         return 0
     batch_id = context.reader.submit(items)
-    # Recorded even if the job was stopped meanwhile: what is paid for is collected.
-    job.batch_id = batch_id
-    session.commit()
-    if not move(context, job.id, ("sending",), state="batch"):
+    # One change, so that no death leaves the id and the state disagreeing.
+    if not move(context, job.id, ("sending",), state="batch", batch_id=batch_id):
+        # Stopped meanwhile. Still recorded: what is paid for is collected.
+        move(context, job.id, ("stopped",), batch_id=batch_id)
         context.reader.cancel(batch_id)
     return POLL_SECONDS

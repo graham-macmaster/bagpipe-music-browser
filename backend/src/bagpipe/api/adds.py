@@ -11,7 +11,7 @@ import httpx
 from fastapi import Depends, FastAPI, HTTPException, Response
 from fastapi import Path as PathParam
 from pydantic import BaseModel, Field, model_validator
-from sqlalchemy import Engine, select
+from sqlalchemy import Engine, or_, select
 from sqlalchemy.orm import Session
 
 from bagpipe.api import schemas
@@ -158,7 +158,7 @@ def _already(session: Session, user_id: int, sha256: str) -> bool:
         Job.user_id == user_id,
         Job.source_sha256 == sha256,
         Job.kind == "add",
-        Job.state.in_(_UNFINISHED),
+        or_(Job.state.in_(_UNFINISHED), (Job.state == "stopped") & Job.batch_id.is_not(None)),
     )
     return bool(session.scalar(page.limit(1)) or session.scalar(job.limit(1)))
 

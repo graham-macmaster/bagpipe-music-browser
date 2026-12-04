@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from bagpipe.api.app import create_app
 from bagpipe.extraction.reader import Unavailable
 from bagpipe.library.access import set_passcode
-from bagpipe.library.models import StorageConnection
+from bagpipe.library.models import Job, StorageConnection
 from bagpipe.storage.vault import seal
 from tests.jobs.support import World, make_pdf, make_world
 
@@ -212,3 +212,15 @@ def test_reread_plan_and_start(setup: Setup) -> None:
 @pytest.mark.parametrize("body", [{}, {"older": True, "flagged": True}, {"page_ids": []}])
 def test_reread_needs_one_selection(setup: Setup, body: dict[str, Any]) -> None:
     assert setup.client.post("/api/rereads/plan", json=body).status_code == 422
+
+
+def test_a_stopped_file_with_a_batch_still_out_is_already(setup: Setup) -> None:
+    picked = setup.pick()
+    found = setup.inspect(picked)
+    setup.start(found)
+    job_id = setup.jobs()[0]["id"]
+    with setup.world.session() as session, session.begin():
+        job = session.get_one(Job, job_id)
+        job.state, job.batch_id = "stopped", "batch_1"
+    assert setup.inspect(picked)[0]["already"] is True
+    assert setup.start(found).status_code == 409

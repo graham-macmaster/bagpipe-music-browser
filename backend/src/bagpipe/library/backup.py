@@ -118,11 +118,15 @@ def restore(session: Session, user_id: int, data: Any) -> None:
                 }
                 if model is Reading and _held(session, user_id, values):
                     continue
+                if model is Proposal:
+                    # Pages may have left the library since; they are not in the backup.
+                    held = numbers["pages"]
+                    values["page_ids"] = [held[i] for i in values["page_ids"] if i in held]
+                    if not values["page_ids"]:
+                        continue
                 for column, target in references.items():
                     if values[column] is not None:
                         values[column] = numbers[target][values[column]]
-                if "page_ids" in values:
-                    values["page_ids"] = [numbers["pages"][i] for i in values["page_ids"]]
                 if "created_at" in values:
                     values["created_at"] = datetime.fromisoformat(values["created_at"])
                 row = model(user_id=user_id, **values)

@@ -218,3 +218,21 @@ def test_proposals_are_restored_onto_the_new_page_rows(library: Library) -> None
             assert session.get_one(Page, found.page_ids[0]).image_file_id == name
             assert found.job_id is None
         engine.dispose()
+
+
+def test_a_proposal_for_pages_since_removed_does_not_spoil_the_backup(library: Library) -> None:
+    with library.session() as session, session.begin():
+        page = session.scalars(select(Page)).first()
+        assert page
+        for ids, state in (([page.id, 999999], "accepted"), ([999999], "discarded")):
+            session.add(Proposal(user_id=library.user_id, page_ids=ids, version="v2", state=state))
+    data = saved(library)
+    with throwaway_database() as url:
+        migrate(url)
+        engine = make_engine(url)
+        with Session(engine) as session, session.begin():
+            restore(session, local_user(session), data)
+        with Session(engine) as session:
+            (found,) = session.scalars(select(Proposal))
+            assert (found.state, len(found.page_ids)) == ("accepted", 1)
+        engine.dispose()
