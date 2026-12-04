@@ -7,7 +7,10 @@ const picker = (id: string) => `
   window.gapi = { load: (_, done) => done() };
   window.google = { picker: {
     Feature: { MULTISELECT_ENABLED: "multi" },
-    DocsView: function () { this.setMimeTypes = () => this; },
+    DocsViewMode: { LIST: "list" },
+    DocsView: function () {
+      this.setMimeTypes = this.setIncludeFolders = this.setParent = this.setMode = () => this;
+    },
     PickerBuilder: function () {
       const self = {
         addView: () => self, enableFeature: () => self, setOAuthToken: () => self,
