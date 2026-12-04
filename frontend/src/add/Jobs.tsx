@@ -78,7 +78,7 @@ function JobCard({ job, canManage }: { job: Job; canManage: boolean }) {
               New limit ($)
               <input
                 type="number"
-                min="0.01"
+                min="0"
                 max="1000"
                 step="any"
                 value={limit}
@@ -89,7 +89,7 @@ function JobCard({ job, canManage }: { job: Job; canManage: boolean }) {
           {job.reason === "reconnect" && <ConnectButton label="Reconnect Google Drive" />}
           {resumable && (
             <button
-              disabled={act.isPending}
+              disabled={act.isPending || (overLimit && !(Number(limit) > 0))}
               onClick={() =>
                 act.mutate({
                   action: "resume",

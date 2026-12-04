@@ -105,7 +105,7 @@ export function Confirm({ found, close }: { found: Inspection; close: () => void
             Spending limit ($)
             <input
               type="number"
-              min="0.01"
+              min="0"
               max="1000"
               step="any"
               required
@@ -117,7 +117,9 @@ export function Confirm({ found, close }: { found: Inspection; close: () => void
       )}
       <div className="buttons">
         {pages > 0 && (
-          <button type="submit" disabled={!found.can_read || !estimate.data || add.isPending}>
+          <button type="submit" disabled={
+              !found.can_read || !estimate.data || !(Number(limit) > 0) || add.isPending
+            }>
             Add
           </button>
         )}

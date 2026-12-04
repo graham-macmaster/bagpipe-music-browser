@@ -59,7 +59,7 @@ export function ReadAgain({ selection, close }: { selection: Selection; close: (
               Spending limit ($)
               <input
                 type="number"
-                min="0.01"
+                min="0"
                 max="1000"
                 step="any"
                 required
@@ -76,7 +76,10 @@ export function ReadAgain({ selection, close }: { selection: Selection; close: (
         {found && found.pages > 0 && (
           <button
             type="submit"
-            disabled={start.isPending || (found.to_pay > 0 && !found.can_read)}
+            disabled={
+              start.isPending ||
+              (found.to_pay > 0 && (!found.can_read || !(Number(limit) > 0)))
+            }
           >
             Start reading
           </button>

@@ -45,6 +45,22 @@ test("adds a file from Drive and finds its tune", async ({ page }, info) => {
   await page.getByRole("button", { name: "Choose from Google Drive" }).click();
   await expect(page.getByText("2 pages, about $")).toBeVisible();
   expect(await sideways()).toBe(0);
+  const limit = page.getByLabel("Spending limit ($)");
+  await limit.press("ArrowUp");
+  await expect(limit).toHaveValue("11");
+  await limit.press("ArrowDown");
+  await limit.press("ArrowDown");
+  await expect(limit).toHaveValue("9");
+  // All the way down and back up stays on whole dollars.
+  await limit.fill("2");
+  for (let i = 0; i < 3; i++) await limit.press("ArrowDown");
+  await expect(page.getByRole("button", { name: "Add", exact: true })).toBeDisabled();
+  await limit.press("ArrowUp");
+  await expect(limit).toHaveValue("1");
+  // Cents can still be typed.
+  await limit.fill("2.5");
+  expect(await limit.evaluate((e: HTMLInputElement) => e.checkValidity())).toBe(true);
+  await limit.fill("10");
   await page.getByLabel(`What is ${name}?`).selectOption("loose");
   await page.getByRole("button", { name: "Add", exact: true }).click();
   const job = page.getByRole("listitem", { name });
