@@ -20,7 +20,7 @@ export function useJobs() {
   // New tunes are in the library.
   useEffect(() => {
     if (seen.current !== undefined && done !== seen.current) {
-      for (const key of ["search", "facets", "books"]) {
+      for (const key of ["search", "facets", "books", "proposals"]) {
         void queries.invalidateQueries({ queryKey: [key] });
       }
     }

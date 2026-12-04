@@ -5,6 +5,9 @@ import { AddScreen } from "../add/AddScreen";
 import { DriveStatus } from "../drive/DriveStatus";
 import { FlaggedScreen } from "../flags/FlaggedScreen";
 import { useFlags } from "../flags/useFlags";
+import { ReviewList } from "../review/ReviewList";
+import { ReviewScreen } from "../review/ReviewScreen";
+import { useProposals } from "../review/useProposals";
 import { TunePane } from "../tune/TunePane";
 import { Filters } from "./Filters";
 import type { AppSearch } from "./params";
@@ -17,6 +20,7 @@ export function SearchScreen() {
   const navigate = useNavigate();
   const inTune = search.tune !== undefined;
   const { data: flags } = useFlags();
+  const { data: proposals } = useProposals();
   const update = useCallback(
     (patch: AppSearch, { replace = true } = {}) =>
       void navigate({
@@ -90,6 +94,16 @@ export function SearchScreen() {
             Flagged pages ({flags.length})
           </button>
         )}
+        {!!proposals?.length && (
+          <button
+            className="more"
+            onClick={() =>
+              update({ view: "review", proposal: undefined, tune: undefined }, { replace: false })
+            }
+          >
+            To review ({proposals.length})
+          </button>
+        )}
         <DriveStatus
           failed={search.drive === "failed"}
           add={() => update({ view: "add", tune: undefined }, { replace: false })}
@@ -102,6 +116,17 @@ export function SearchScreen() {
           <FlaggedScreen
             back={() => update({ view: undefined })}
             choose={(tune) => update({ tune, view: undefined }, { replace: false })}
+          />
+        ) : search.view === "review" && search.proposal ? (
+          <ReviewScreen
+            key={search.proposal}
+            id={search.proposal}
+            back={() => update({ proposal: undefined })}
+          />
+        ) : search.view === "review" ? (
+          <ReviewList
+            back={() => update({ view: undefined })}
+            choose={(proposal) => update({ proposal }, { replace: false })}
           />
         ) : search.tune === undefined ? (
           <p className="notice">Choose a tune to see its music.</p>

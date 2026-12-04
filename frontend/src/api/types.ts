@@ -119,3 +119,47 @@ export interface Job {
   spent_usd: number;
   limit_usd: number;
 }
+
+export interface Plan {
+  pages: number;
+  to_pay: number;
+  cost_usd: number;
+  batch: boolean;
+  no_source: string[];
+  can_read: boolean;
+}
+
+export type Selection =
+  | { page_ids: number[] }
+  | { book_id: number }
+  | { job_id: number }
+  | { older: true };
+
+export interface Proposal {
+  id: number;
+  source_name: string;
+  source_pages: number[];
+}
+
+export interface Boxed {
+  title: string;
+  box: Rect;
+}
+
+export interface ProposalDetail extends Proposal {
+  pages: {
+    page_id: number;
+    source_page: number;
+    old_boxes: Boxed[];
+    new_boxes: Boxed[];
+    new_image: boolean;
+  }[];
+  added: { title: string; tune_type: string | null }[];
+  removed: { id: number; title: string }[];
+  changed: {
+    id: number;
+    title: string;
+    differences: { field: string; old: string; new: string }[];
+  }[];
+  kept_by_person: { id: number; title: string }[];
+}

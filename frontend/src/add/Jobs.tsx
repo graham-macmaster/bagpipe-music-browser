@@ -4,6 +4,7 @@ import { useState } from "react";
 import { send } from "../api/client";
 import type { Job } from "../api/types";
 import { ConnectButton } from "../drive/ConnectButton";
+import { ReadAgain } from "../review/ReadAgain";
 
 const PAUSED: Record<string, string> = {
   limit: "The spending limit was reached.",
@@ -31,12 +32,16 @@ function progress(job: Job): string {
     case "failed":
       return "Failed";
     case "done":
+      if (job.kind === "reread") {
+        return job.tunes === 0 ? "Done: nothing to review" : `Done: ${job.tunes} to review`;
+      }
       return job.tunes === 1 ? "Done: 1 tune" : `Done: ${job.tunes} tunes`;
   }
 }
 
 function JobCard({ job, canManage }: { job: Job; canManage: boolean }) {
   const queries = useQueryClient();
+  const [again, setAgain] = useState(false);
   const [limit, setLimit] = useState(String(job.limit_usd + 10));
   const act = useMutation({
     mutationFn: ({ action, body }: { action: string; body?: object }) =>
@@ -48,7 +53,10 @@ function JobCard({ job, canManage }: { job: Job; canManage: boolean }) {
   const overLimit = job.reason === "limit";
   return (
     <li aria-label={job.name}>
-      <strong>{job.name}</strong>
+      <strong>
+        {job.name}
+        {job.kind === "reread" && " (read again)"}
+      </strong>
       <p>{progress(job)}</p>
       {job.reason && (
         <p role="alert">
@@ -97,6 +105,9 @@ function JobCard({ job, canManage }: { job: Job; canManage: boolean }) {
               Retry failed pages
             </button>
           )}
+          {job.state === "done" && job.kind === "add" && !again && (
+            <button onClick={() => setAgain(true)}>Read again</button>
+          )}
           {waiting && (
             <button disabled={act.isPending} onClick={() => act.mutate({ action: "stop" })}>
               Stop
@@ -104,6 +115,7 @@ function JobCard({ job, canManage }: { job: Job; canManage: boolean }) {
           )}
         </div>
       )}
+      {again && <ReadAgain selection={{ job_id: job.id }} close={() => setAgain(false)} />}
       {act.error && <p role="alert">{act.error.message}</p>}
     </li>
   );

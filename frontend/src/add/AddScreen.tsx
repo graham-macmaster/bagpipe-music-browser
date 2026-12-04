@@ -4,6 +4,7 @@ import { useState } from "react";
 import { getJson, send } from "../api/client";
 import type { Inspection, PickerSettings } from "../api/types";
 import { useDrive } from "../drive/useDrive";
+import { ChooseAgain } from "../review/ChooseAgain";
 import { Confirm } from "./Confirm";
 import { Jobs } from "./Jobs";
 import { pickFiles } from "./picker";
@@ -43,6 +44,7 @@ export function AddScreen({ back }: { back: () => void }) {
       {choose.error && <p role="alert">{choose.error.message}</p>}
       {jobs.error && <p role="alert">{jobs.error.message}</p>}
       <Jobs jobs={jobs.data ?? []} canManage={drive?.can_manage ?? false} />
+      {drive?.connected && drive.can_manage && <ChooseAgain />}
     </div>
   );
 }

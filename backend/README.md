@@ -117,6 +117,47 @@ rename or move the app's folders in Drive.
   backups of more than one library, it lists them; pick one with `--name`.
 - **Disconnect** in the app forgets the sign-in and leaves Drive as it is.
 
+### Add music from Drive
+
+`serve` reads pages with Claude, so give it credentials first (`ant auth login`, or
+`export ANTHROPIC_API_KEY=...`). Without them the rest of the app works, and it
+says so before you confirm anything.
+
+On this computer, choose **Add music**, pick PDFs or pictures in Drive, say what
+each is, and look at the page count, estimated cost and spending limit (default
+$10). Nothing is spent until you press **Add**. A copy of each file goes to
+`Sources/`.
+
+- Up to 20 pages are read at once. Larger adds go to Claude as a **batch**: about
+  half the price, usually under an hour but possibly up to a day.
+- The limit is checked before each page, or before each batch with a margin of a
+  half on top of its estimate. A job that reaches it pauses; resume with a higher
+  limit.
+- The computer must be **awake with `serve` running** to send and collect work.
+  A batch already sent carries on without it. Closing the browser is fine.
+- A job pauses if Drive needs connecting again, is full or cannot be reached, or
+  Claude cannot be reached. Resume it; pages already paid for are not read again.
+- If `serve` stopped while a batch was being sent, the job says it cannot tell
+  whether it arrived. Resuming sends it again, which may cost twice.
+- Only one `serve` at a time does the reading.
+- Files being worked on are held in `~/.local/share/bagpipe/work`
+  (`BAGPIPE_WORK_DIR` moves it). It holds copyrighted music.
+
+### When something was read wrongly
+
+**This is wrong** on a tune, from any device, marks it with an optional note.
+**Flagged pages** lists them. On the computer you can read those pages again, or a
+whole file, a book, or everything read by an older method (from **Add music**).
+The cost is shown first, and pages the current method has already read are free.
+
+Nothing changes until you accept. **To review** shows each page as it is and as
+newly read. Accepting keeps whatever you edited; a tune you edited or checked that
+the new reading lacks is kept unless you tick it. Discarding changes nothing. If a
+new reading is the same as before, nothing is asked and your marks stay.
+
+Re-reading needs the copy of the file in Drive. A tune found to carry on into a
+different file is not joined.
+
 ## Tablets and phones
 
     uv run bagpipe passcode           # at least 6 characters
