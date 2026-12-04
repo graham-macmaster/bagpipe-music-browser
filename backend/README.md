@@ -107,9 +107,11 @@ rename or move the app's folders in Drive.
   source. A missing tune PDF is remade when you open it.
 - The library's details (not the music, passcode or Drive sign-in) are **backed
   up** to Drive about a minute after you change something, and after `load` and
-  `push`. The newest ten are kept. `uv run bagpipe drive backup` saves one now.
+  `push`. The newest ten and one a day for a month are kept; older ones go to the
+  Drive trash. `uv run bagpipe drive backup` saves one now.
 - **Restore** into an empty library (on a new computer, connect Drive first):
-  `uv run bagpipe restore`. Do this before adding any music.
+  `uv run bagpipe restore`. Do this before adding any music. If Drive holds
+  backups of more than one library, it lists them; pick one with `--name`.
 - **Disconnect** in the app forgets the sign-in and leaves Drive as it is.
 
 ## Tablets and phones

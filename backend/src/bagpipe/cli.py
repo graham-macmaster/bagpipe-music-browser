@@ -86,6 +86,7 @@ def _parser() -> argparse.ArgumentParser:
     actions.add_parser("backup", help="save the library's details to Drive now")
     back = commands.add_parser("restore", help="fill an empty library from a backup")
     back.add_argument("--file", type=Path, help="a backup file (default: the newest in Drive)")
+    back.add_argument("--name", help="the name of a particular backup in Drive")
     return parser
 
 
@@ -273,8 +274,8 @@ def _drive(args: argparse.Namespace) -> int:
                 user = local_user(session)
                 session.commit()
                 if args.action == "backup":
-                    save_backup(session, user, connected_storage(session, user))
-                    print("Backed up to Drive.")
+                    saved = save_backup(session, user, connected_storage(session, user))
+                    print("Backed up to Drive." if saved else "Nothing to back up yet.")
                     return 0
                 run = _drive_push if args.action == "push" else _drive_check
                 return run(args, session, user)
@@ -301,7 +302,7 @@ def _restore(args: argparse.Namespace) -> int:
                 path = args.file
                 if path is None:
                     path = Path(temporary) / "backup.json"
-                    name = latest_backup(connected_storage(session, user), path)
+                    name = latest_backup(connected_storage(session, user), path, args.name)
                     if name is None:
                         return _fail("there is no backup in Drive")
                     print(f"Restoring {name}")

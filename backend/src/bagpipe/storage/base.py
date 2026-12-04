@@ -1,5 +1,6 @@
 """Cloud storage as the app sees it, whoever provides it."""
 
+import builtins
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -51,10 +52,18 @@ class Storage(Protocol):
         """Replace `file_id`'s content, or create a file if it is gone or not given."""
         ...
 
-    def find(self, name: str, parent: str | None) -> list[Info]: ...
+    def find(self, name: str, parent: str | None) -> "builtins.list[Info]": ...
 
-    def list(self, parent: str) -> "list[Info]":
+    def list(self, parent: str) -> "builtins.list[Info]":
         """What is in a folder."""
+        ...
+
+    def search(self, prefix: str) -> "builtins.list[Info]":
+        """The app's files whose names start so, wherever the user has put them."""
+        ...
+
+    def trash(self, file_id: str) -> None:
+        """Put in the user's trash, from which it can be got back."""
         ...
 
     def info(self, file_id: str) -> Info: ...

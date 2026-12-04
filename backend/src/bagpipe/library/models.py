@@ -74,6 +74,17 @@ class SourceFile(Base):
     file_id: Mapped[str]
 
 
+class Lineage(Base):
+    """Tells one library's backups from another's. A restore carries it over."""
+
+    __tablename__ = "lineages"
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, autoincrement=False
+    )
+    key: Mapped[str]
+
+
 class Import(Base):
     __tablename__ = "imports"
     __table_args__ = (UniqueConstraint("user_id", "root_path"),)

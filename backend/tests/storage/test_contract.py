@@ -103,6 +103,14 @@ class Emulator:
             if start + 2 < len(inside):
                 body["nextPageToken"] = str(start + 2)
             return httpx.Response(200, json=body)
+        searching = re.fullmatch(r"name contains '([^']*)' and trashed = false", query.get("q", ""))
+        if not file_id and searching:
+            found = [
+                self.meta(i)
+                for i, row in self.files.items()
+                if str(row["name"]).startswith(searching[1]) and not row["trashed"]
+            ]
+            return httpx.Response(200, json={"files": found})
         if not file_id:
             match = re.fullmatch(
                 r"name = '((?:\\.|[^'\\])*)' and '([^']*)' in parents and trashed = false",
@@ -118,6 +126,9 @@ class Emulator:
             return httpx.Response(200, json={"files": found})
         if file_id not in self.files:
             return httpx.Response(404)
+        if request.method == "PATCH":
+            self.files[file_id].update(json.loads(request.read()))
+            return httpx.Response(200, json=self.meta(file_id))
         if request.method == "DELETE":
             del self.files[file_id]
             return httpx.Response(204)
@@ -215,6 +226,19 @@ def test_list_returns_everything_in_the_folder(
     ids = [storage.upload(local(tmp_path, b"x"), f"{n}", folder).file_id for n in range(5)]
     trash(ids[0])  # type: ignore[operator]
     assert sorted(f.file_id for f in storage.list(folder)) == sorted(ids[1:])
+
+
+def test_trash_and_search(provider: tuple[Storage, object], tmp_path: Path) -> None:
+    storage, _ = provider
+    folder = storage.create_folder("Music", None)
+    kept = storage.upload(local(tmp_path, b"x"), "library-1.json", folder).file_id
+    gone = storage.upload(local(tmp_path, b"x"), "library-2.json", None).file_id
+    storage.upload(local(tmp_path, b"x"), "other", folder)
+    assert sorted(f.file_id for f in storage.search("library-")) == sorted([kept, gone])
+    storage.trash(gone)
+    assert [f.file_id for f in storage.search("library-")] == [kept]
+    with pytest.raises(Missing):
+        storage.info(gone)
 
 
 def test_upload_to_the_top(provider: tuple[Storage, object], tmp_path: Path) -> None:

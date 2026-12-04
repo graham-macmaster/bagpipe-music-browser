@@ -1,5 +1,6 @@
 """Google Drive v3 over plain HTTPS, limited to the app's own and picked files."""
 
+import builtins
 import os
 import tempfile
 from collections.abc import Iterator
@@ -154,19 +155,26 @@ class GoogleDrive:
         params = {"q": query, "fields": f"files({_FIELDS})", "orderBy": "createdTime"}
         return [_info(f) for f in _json(self._send("GET", _FILES, params=params))["files"]]
 
-    def list(self, parent: str) -> "list[Info]":
-        found: list[Info] = []
-        params = {
-            "q": f"{_quoted(parent)} in parents and trashed = false",
-            "fields": f"nextPageToken,files({_FIELDS})",
-            "pageSize": "1000",
-        }
+    def _query(self, query: str) -> "builtins.list[Info]":
+        found: builtins.list[Info] = []
+        params = {"q": query, "fields": f"nextPageToken,files({_FIELDS})", "pageSize": "1000"}
         while True:
             page = _json(self._send("GET", _FILES, params=params))
             found += [_info(f) for f in page["files"]]
             if not page.get("nextPageToken"):
                 return found
             params["pageToken"] = page["nextPageToken"]
+
+    def list(self, parent: str) -> "builtins.list[Info]":
+        return self._query(f"{_quoted(parent)} in parents and trashed = false")
+
+    def search(self, prefix: str) -> "builtins.list[Info]":
+        # Under drive.file this sees only the app's own and picked files.
+        found = self._query(f"name contains {_quoted(prefix)} and trashed = false")
+        return [f for f in found if f.name.startswith(prefix)]
+
+    def trash(self, file_id: str) -> None:
+        self._send("PATCH", _url(file_id), json={"trashed": True})
 
     def info(self, file_id: str) -> Info:
         found = _json(self._send("GET", _url(file_id), params={"fields": _FIELDS}))

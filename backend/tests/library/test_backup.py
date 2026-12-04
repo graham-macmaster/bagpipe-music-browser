@@ -37,7 +37,7 @@ def library(fresh_database: str, tmp_path: Path) -> Iterator[Library]:
 
 
 def saved(library: Library) -> dict[str, Any]:
-    with library.session() as session:
+    with library.session() as session, session.begin():
         data: dict[str, Any] = json.loads(json.dumps(export(session, library.user_id)))
     return data
 
@@ -79,9 +79,11 @@ def test_restore_reproduces_the_library(library: Library) -> None:
         with Session(engine) as session:
             assert seen(session, user_id) == before
             again = export(session, user_id)
-            assert {k: len(v) for k, v in again.items() if k != "version"} == {
-                k: len(v) for k, v in data.items() if k != "version"
+            skip = ("version", "library")
+            assert {k: len(v) for k, v in again.items() if k not in skip} == {
+                k: len(v) for k, v in data.items() if k not in skip
             }
+            assert again["library"] == data["library"]
         engine.dispose()
 
 
@@ -110,6 +112,7 @@ def test_export_has_no_secrets(library: Library) -> None:
         "books",
         "identities",
         "imports",
+        "library",
         "pages",
         "segments",
         "source_files",

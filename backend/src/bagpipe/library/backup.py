@@ -1,5 +1,6 @@
 """The library's details as plain data. Not the music, passcode or sign-in."""
 
+import secrets
 from datetime import datetime
 from typing import Any
 
@@ -12,6 +13,7 @@ from bagpipe.library.models import (
     Book,
     IdentitySuggestion,
     Import,
+    Lineage,
     Page,
     Segment,
     SourceFile,
@@ -39,8 +41,17 @@ def _columns(model: type[Base]) -> list[str]:
     return [c.name for c in model.__table__.columns if c.name != "user_id"]
 
 
+def lineage(session: Session, user_id: int) -> str:
+    row = session.get(Lineage, user_id)
+    if row is None:
+        row = Lineage(user_id=user_id, key=secrets.token_hex(4))
+        session.add(row)
+        session.flush()
+    return row.key
+
+
 def export(session: Session, user_id: int) -> dict[str, Any]:
-    data: dict[str, Any] = {"version": VERSION}
+    data: dict[str, Any] = {"version": VERSION, "library": lineage(session, user_id)}
     for name, model, _ in _TABLES:
         table = model.__table__
         rows = session.execute(select(table).where(table.c.user_id == user_id).order_by(table.c.id))
@@ -65,6 +76,11 @@ def restore(session: Session, user_id: int, data: Any) -> None:
     for cached in (StorageFolder, SourceFile):
         session.execute(delete(cached).where(cached.user_id == user_id))
 
+    key = data.get("library")
+    if not isinstance(key, str) or not key.isalnum():
+        raise ValueError("the backup is damaged")
+    session.execute(delete(Lineage).where(Lineage.user_id == user_id))
+    session.add(Lineage(user_id=user_id, key=key))
     numbers: dict[str, dict[int, int]] = {}
     try:
         for name, model, references in _TABLES:

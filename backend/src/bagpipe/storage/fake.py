@@ -1,5 +1,6 @@
 """Storage in a local folder, standing in for a cloud provider in tests."""
 
+import builtins
 import hashlib
 import json
 import shutil
@@ -81,11 +82,22 @@ class FakeStorage:
                     continue
         return found
 
-    def list(self, parent: str) -> "list[Info]":
+    def list(self, parent: str) -> "builtins.list[Info]":
         self._check()
         found = []
         for record in self.root.glob("*.json"):
             if json.loads(record.read_text())["parent"] == parent:
+                try:
+                    found.append(self.info(record.stem))
+                except Missing:
+                    continue
+        return found
+
+    def search(self, prefix: str) -> "builtins.list[Info]":
+        self._check()
+        found = []
+        for record in self.root.glob("*.json"):
+            if json.loads(record.read_text())["name"].startswith(prefix):
                 try:
                     found.append(self.info(record.stem))
                 except Missing:
@@ -114,5 +126,5 @@ class FakeStorage:
         (self.root / f"{file_id}.json").unlink()
 
     def trash(self, file_id: str) -> None:
-        """What the user does in their own storage."""
+        """By the app, or by the user in their own storage."""
         self._write(file_id, {**self._meta(file_id), "trashed": True})
