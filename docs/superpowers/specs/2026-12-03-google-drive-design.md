@@ -139,6 +139,8 @@ Each is usable by itself and gets its own plan.
 1. Connect Drive; Drive-backed storage and viewing with the cache; move the
    existing library; backup and restore.
 2. Choose files from Drive; background reading with cost, progress and retry.
+   Also record which version of the reading method read each page, and offer
+   "read these pages again" with the cost shown first, keeping a person's edits.
 3. Upload from the computer.
 
 ## Left to the builder
