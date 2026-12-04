@@ -6,7 +6,9 @@ import sys
 from pathlib import Path
 
 import anthropic
+import httpx
 import uvicorn
+from sqlalchemy import func, select
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
@@ -21,6 +23,12 @@ from bagpipe.extraction.split import write_outputs
 from bagpipe.library.access import has_passcode, set_passcode
 from bagpipe.library.db import database_url, local_user, make_engine, migrate
 from bagpipe.library.load import LoadError, load_output
+from bagpipe.library.models import StorageConnection
+from bagpipe.storage.base import StorageError
+from bagpipe.storage.check import check_reading, serve_picker
+from bagpipe.storage.config import ConfigError, google_client
+from bagpipe.storage.connection import connected_tokens
+from bagpipe.storage.google import GoogleDrive
 
 _NO_CREDENTIALS = "Could not resolve authentication method"
 
@@ -57,6 +65,11 @@ def _parser() -> argparse.ArgumentParser:
         "--lan", action="store_true", help="also serve your home network, behind the passcode"
     )
     commands.add_parser("passcode", help="set the passcode that `serve --lan` asks for")
+    drive = commands.add_parser("drive", help="work with the connected Google Drive")
+    actions = drive.add_subparsers(dest="action", required=True)
+    check = actions.add_parser("check", help="check that Drive behaves as Bagpipe assumes")
+    check.add_argument("--picker", action="store_true", help="check the file picker instead")
+    check.add_argument("--port", type=int, default=8000, help="port for the picker page")
     return parser
 
 
@@ -176,6 +189,55 @@ def _passcode() -> int:
     return 0
 
 
+def _drive_check(args: argparse.Namespace, session: Session, user: int) -> int:
+    with httpx.Client(timeout=60) as http:
+        tokens = connected_tokens(session, user, http)
+        storage = GoogleDrive(http, tokens)
+        row = session.get(StorageConnection, user)
+        assert row is not None
+        days = session.scalar(select(func.localtimestamp() - row.connected_at))
+        print(f"Connected {days.days if days else 0} days ago.")
+        if args.picker:
+            client = google_client()
+            assert client is not None
+
+            def opened(url: str) -> None:
+                print(f"Open this on this computer (Ctrl-C to give up):\n  {url}", flush=True)
+
+            passed = serve_picker(
+                client, tokens.access(), storage, port=args.port, say=print, opened=opened
+            )
+        else:
+
+            def wait() -> None:
+                input("Press Return when done...")
+
+            passed = check_reading(storage, wait=wait, say=print)
+    return 0 if passed else 3
+
+
+def _drive(args: argparse.Namespace) -> int:
+    url = database_url()
+    try:
+        migrate(url)
+        engine = make_engine(url)
+        try:
+            with Session(engine) as session:
+                user = local_user(session)
+                session.commit()
+                return _drive_check(args, session, user)
+        finally:
+            engine.dispose()
+    except (StorageError, ConfigError) as error:
+        return _fail(str(error))
+    except OperationalError:
+        return _fail("cannot reach the database; is `docker compose up -d` running?")
+    except (KeyboardInterrupt, EOFError):
+        return 1
+    except OSError as error:
+        return _fail(f"{error}; is `bagpipe serve` still using the port?")
+
+
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
@@ -185,6 +247,8 @@ def main(argv: list[str] | None = None) -> int:
             return _serve(args)
         if args.command == "passcode":
             return _passcode()
+        if args.command == "drive":
+            return _drive(args)
         return _extract(args)
     except (IngestError, BudgetExceeded) as error:
         return _fail(str(error))

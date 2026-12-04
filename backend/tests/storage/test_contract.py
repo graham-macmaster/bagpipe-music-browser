@@ -195,6 +195,12 @@ def test_awkward_names_are_found(provider: tuple[Storage, object], tmp_path: Pat
     assert [f.file_id for f in storage.find(name, None)] == [folder]
 
 
+def test_upload_to_the_top(provider: tuple[Storage, object], tmp_path: Path) -> None:
+    storage, _ = provider
+    uploaded = storage.upload(local(tmp_path, b"x"), "a", None)
+    assert [f.file_id for f in storage.find("a", None)] == [uploaded.file_id]
+
+
 def test_upload_into_a_missing_folder(provider: tuple[Storage, object], tmp_path: Path) -> None:
     storage, _ = provider
     with pytest.raises(Missing):

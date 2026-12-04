@@ -45,7 +45,9 @@ class Storage(Protocol):
 
     def create_folder(self, name: str, parent: str | None) -> str: ...
 
-    def upload(self, path: Path, name: str, parent: str, file_id: str | None = None) -> Uploaded:
+    def upload(
+        self, path: Path, name: str, parent: str | None, file_id: str | None = None
+    ) -> Uploaded:
         """Replace `file_id`'s content, or create a file if it is gone or not given."""
         ...
 

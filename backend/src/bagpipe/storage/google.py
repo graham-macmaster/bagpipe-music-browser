@@ -124,7 +124,9 @@ class GoogleDrive:
         response = self._send("POST", _FILES, json=body, params={"fields": "id"})
         return str(_json(response)["id"])
 
-    def upload(self, path: Path, name: str, parent: str, file_id: str | None = None) -> Uploaded:
+    def upload(
+        self, path: Path, name: str, parent: str | None, file_id: str | None = None
+    ) -> Uploaded:
         if file_id:
             try:
                 self.info(file_id)
@@ -134,7 +136,7 @@ class GoogleDrive:
             "PATCH" if file_id else "POST",
             f"{_UPLOAD}/{quote(file_id, safe='')}" if file_id else _UPLOAD,
             params={"uploadType": "resumable", "fields": "id,md5Checksum"},
-            json={"name": name} if file_id else {"name": name, "parents": [parent]},
+            json={"name": name} if file_id else {"name": name, "parents": [parent or "root"]},
         )
         location = started.headers.get("location", "")
         if not location.startswith("https://www.googleapis.com/"):

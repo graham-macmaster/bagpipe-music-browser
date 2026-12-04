@@ -63,6 +63,32 @@ can be filtered on; `/api/tunes/{id}/pdf` returns the sheet music.
 - Without `--lan` the server only listens on this computer.
 - `BAGPIPE_DATABASE_URL` selects another database.
 
+## Google Drive
+
+You need your own Google Cloud project (free):
+
+1. At <https://console.cloud.google.com>, make a project.
+2. Under "APIs & Services", enable **Google Drive API** and **Google Picker API**.
+3. Set up the consent screen ("Google Auth Platform"): user type External; add only
+   the scope `https://www.googleapis.com/auth/drive.file`; then **publish the app**
+   ("In production"). Left in "Testing", sign-in expires every week.
+4. Create an OAuth client of type **Web application** with authorised JavaScript
+   origin `http://localhost:8000` and redirect URI
+   `http://localhost:8000/api/drive/callback`.
+5. Create an API key (restrict it to the Google Picker API).
+6. Save these as `~/.config/bagpipe/google.json`, readable only by you
+   (`chmod 600`). `app_id` is the project **number**, on the project's dashboard.
+
+        {"client_id": "...", "client_secret": "...", "api_key": "...", "app_id": "..."}
+
+Then run `uv run bagpipe serve`, open <http://localhost:8000> **on this computer**
+(not `127.0.0.1`), and choose "Connect Google Drive". The app can only see files it
+creates and files you pick. The stored sign-in is encrypted with
+`~/.config/bagpipe/key`.
+
+    uv run bagpipe drive check            # a renamed, moved file is still readable
+    uv run bagpipe drive check --picker   # the file picker works (stop `serve` first)
+
 ## Tablets and phones
 
     uv run bagpipe passcode           # at least 6 characters

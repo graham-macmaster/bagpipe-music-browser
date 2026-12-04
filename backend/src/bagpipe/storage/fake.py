@@ -55,7 +55,9 @@ class FakeStorage:
         self._check()
         return self._add(name, parent)
 
-    def upload(self, path: Path, name: str, parent: str, file_id: str | None = None) -> Uploaded:
+    def upload(
+        self, path: Path, name: str, parent: str | None, file_id: str | None = None
+    ) -> Uploaded:
         self._check()
         if file_id:
             try:
