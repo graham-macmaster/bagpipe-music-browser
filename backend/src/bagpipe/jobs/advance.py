@@ -30,7 +30,7 @@ from bagpipe.jobs.state import (
     run_of,
     spent,
 )
-from bagpipe.jobs.work import job_dir, staged
+from bagpipe.jobs.work import job_dir, staged, work_dir
 from bagpipe.library import models
 from bagpipe.library.load import load_output
 from bagpipe.library.models import Job, Reading, Run, SourceFile
@@ -184,6 +184,8 @@ def _finish(context: Context, session: Session, job: Job, pages: list[Page]) -> 
         raise Failed(f"could not store {', '.join(report.failed)}")
     if move(context, job.id, ACTIVE, state="done", reason=None, tunes=len(index.tunes)):
         shutil.rmtree(folder, ignore_errors=True)
+        for fetched in (work_dir() / "staged").glob(f"{job.source_sha256}.*"):
+            fetched.unlink(missing_ok=True)
 
 
 def _step(context: Context, session: Session, job: Job) -> float | None:

@@ -12,6 +12,7 @@ from pydantic import BaseModel
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
+from bagpipe.api.local import here, require_here
 from bagpipe.library.models import StorageConnection
 from bagpipe.storage import oauth
 from bagpipe.storage.base import StorageError
@@ -21,7 +22,6 @@ from bagpipe.storage.vault import VaultError, seal, unseal
 CALLBACK = "/api/drive/callback"
 _COOKIE = "bagpipe_connect"
 _PENDING_SECONDS = 600
-_LOOPBACK = ("127.0.0.1", "::1")
 _clock = time.time
 _log = logging.getLogger(__name__)
 
@@ -36,20 +36,10 @@ class Authorize(BaseModel):
     url: str
 
 
-def _here(request: Request) -> bool:
-    """From a browser on this computer, addressed as such."""
-    client = request.client.host if request.client else ""
-    return client in _LOOPBACK and request.url.hostname in ("localhost", "127.0.0.1")
-
-
 def add_drive(app: FastAPI, engine: Engine, user_id: int, http: httpx.Client) -> None:
     # state -> (PKCE verifier, redirect address, expiry). One use each.
     pending: dict[str, tuple[str, str, float]] = {}
     lock = threading.Lock()
-
-    def require_here(request: Request) -> None:
-        if not _here(request):
-            raise HTTPException(403, "connect on the computer running Bagpipe")
 
     def configured() -> GoogleClient:
         client = google_client()
@@ -64,7 +54,7 @@ def add_drive(app: FastAPI, engine: Engine, user_id: int, http: httpx.Client) ->
         return DriveState(
             configured=google_client() is not None,
             connected=connected,
-            can_manage=_here(request),
+            can_manage=here(request),
         )
 
     @app.post("/api/drive/connect")
@@ -91,7 +81,7 @@ def add_drive(app: FastAPI, engine: Engine, user_id: int, http: httpx.Client) ->
         """Not behind the passcode, whose cookie Google's redirect does not carry."""
         failed = RedirectResponse("/?drive=failed", status_code=303)
         started = secrets.compare_digest(request.cookies.get(_COOKIE, "").encode(), state.encode())
-        if not (_here(request) and state and started):
+        if not (here(request) and state and started):
             return failed
         with lock:
             found = pending.pop(state, None)

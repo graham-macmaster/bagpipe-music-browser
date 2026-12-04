@@ -18,8 +18,10 @@ from sqlalchemy.orm import Session
 from starlette.background import BackgroundTask
 
 from bagpipe.api import schemas
+from bagpipe.api.adds import add_adds
 from bagpipe.api.auth import add_auth
 from bagpipe.api.drive import add_drive
+from bagpipe.api.local import add_origin_guard
 from bagpipe.api.web import DEFAULT_WEB_DIR, add_web
 from bagpipe.extraction.ingest import IngestError
 from bagpipe.extraction.reader import Reader
@@ -139,11 +141,12 @@ def create_app(
 
     auto = AutoBackup(back_up)
     queue: Queue | None = None
+    context: Context | None = None
     if reader:
         context = Context(lambda: Session(engine), user_id, connect, reader, auto.changed)
         queue = Queue(engine.url.render_as_string(hide_password=False), context)
-        app.state.jobs = context
-    app.state.queue = queue
+    add_adds(app, engine, user_id, storage=connect, http=http, context=context, queue=queue)
+    add_origin_guard(app)
     # Refusing other host names stops web pages reaching this API by DNS rebinding.
     # Added last so that it runs first.
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=[h.lower() for h in hosts])

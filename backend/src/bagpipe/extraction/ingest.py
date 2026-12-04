@@ -14,7 +14,7 @@ from bagpipe.extraction.types import Page
 
 register_heif_opener()
 
-IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".heic"}
+IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".heic", ".heif"}
 SUPPORTED_SUFFIXES = IMAGE_SUFFIXES | {".pdf"}
 PDF_DPI = 300
 # Well above what is sent to the model, but bounds memory: some PDFs made from
