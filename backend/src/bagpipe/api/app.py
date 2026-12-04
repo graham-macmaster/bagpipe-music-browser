@@ -21,6 +21,7 @@ from bagpipe.api import schemas
 from bagpipe.api.adds import add_adds
 from bagpipe.api.auth import add_auth
 from bagpipe.api.drive import add_drive
+from bagpipe.api.flags import add_flags
 from bagpipe.api.local import add_origin_guard
 from bagpipe.api.web import DEFAULT_WEB_DIR, add_web
 from bagpipe.extraction.ingest import IngestError
@@ -29,6 +30,7 @@ from bagpipe.extraction.split import crop_rect
 from bagpipe.extraction.types import Box
 from bagpipe.jobs.queue import Queue
 from bagpipe.jobs.state import Context
+from bagpipe.library import flags
 from bagpipe.library import search as library_search
 from bagpipe.library.db import local_user
 from bagpipe.library.edit import update_tune
@@ -147,6 +149,7 @@ def create_app(
         queue = Queue(engine.url.render_as_string(hide_password=False), context)
     add_adds(app, engine, user_id, storage=connect, http=http, context=context, queue=queue)
     add_origin_guard(app)
+    add_flags(app, engine, user_id, changed=auto.changed, detail=lambda s, t: detail(s, t))
     # Refusing other host names stops web pages reaching this API by DNS rebinding.
     # Added last so that it runs first.
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=[h.lower() for h in hosts])
@@ -195,6 +198,7 @@ def create_app(
                 )
             ],
             pdf_available=files.has_pdf(tune),
+            flag=flags.note_on(session, tune.id),
             suggestions=[
                 schemas.Suggestion(
                     id=s.id,

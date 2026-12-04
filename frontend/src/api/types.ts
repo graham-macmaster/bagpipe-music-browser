@@ -44,12 +44,21 @@ export interface TuneDetail extends Setting {
   pdf_available: boolean;
   problem: "missing" | "reconnect" | "offline" | null;
   rebuildable: boolean;
+  flag: string | null;
 }
 
 export interface DriveState {
   configured: boolean;
   connected: boolean;
   can_manage: boolean;
+}
+
+export interface FlaggedPage {
+  page_id: number;
+  source_name: string;
+  source_page: number;
+  rereadable: boolean;
+  tunes: { id: number; title: string; note: string }[];
 }
 
 export interface BookOut {

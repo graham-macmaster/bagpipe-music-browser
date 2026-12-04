@@ -12,7 +12,7 @@ from bagpipe.library.backup import export, restore
 from bagpipe.library.db import local_user, make_engine, migrate
 from bagpipe.library.edit import update_tune
 from bagpipe.library.identity import own_tune
-from bagpipe.library.models import Reading, Run, StorageConnection, User
+from bagpipe.library.models import Flag, Reading, Run, StorageConnection, Tune, User
 from bagpipe.library.search import Query, search
 from bagpipe.storage.push import push
 from tests.conftest_db import throwaway_database
@@ -110,6 +110,7 @@ def test_export_has_no_secrets(library: Library) -> None:
     text = json.dumps(data)
     assert sorted(data) == [
         "books",
+        "flags",
         "identities",
         "imports",
         "library",
@@ -175,3 +176,23 @@ def test_a_backup_without_readings_restores(library: Library) -> None:
         with Session(engine) as session, session.begin():
             restore(session, local_user(session), data)
         engine.dispose()
+
+
+def test_flags_are_backed_up_and_old_backups_restore(library: Library) -> None:
+    march = library.tunes()[0]
+    with library.session() as session, session.begin():
+        session.add(Flag(user_id=library.user_id, tune_id=march.id, note="wrong key"))
+    data = saved(library)
+    old = {name: rows for name, rows in data.items() if name != "flags"}
+    for found, notes in ((data, ["wrong key"]), (old, [])):
+        with throwaway_database() as url:
+            migrate(url)
+            engine = make_engine(url)
+            with Session(engine) as session, session.begin():
+                restore(session, local_user(session), found)
+            with Session(engine) as session:
+                flags = list(session.scalars(select(Flag)))
+                assert [f.note for f in flags] == notes
+                if flags:
+                    assert session.get_one(Tune, flags[0].tune_id).title == "My March"
+            engine.dispose()

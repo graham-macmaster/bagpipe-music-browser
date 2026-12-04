@@ -482,3 +482,26 @@ button:disabled {
   color: var(--muted);
   font-size: 0.85rem;
 }
+
+.flag {
+  padding: 0 0.75rem 0.75rem;
+}
+.flag p {
+  margin: 0;
+  color: var(--warn);
+  overflow-wrap: anywhere;
+}
+.flag label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  max-width: 34rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.flagged {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.25rem;
+}

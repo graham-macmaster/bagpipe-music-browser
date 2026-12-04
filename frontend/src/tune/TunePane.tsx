@@ -7,6 +7,7 @@ import type { TuneDetail } from "../api/types";
 import { typeName } from "../format";
 import type { AppSearch } from "../search/params";
 import { EditForm } from "./EditForm";
+import { Flag } from "./Flag";
 import { explains, Problem } from "./Problem";
 import { type Mode, SheetView } from "./SheetView";
 import { Stand } from "./Stand";
@@ -131,6 +132,7 @@ export function TunePane({ tuneId, search, update }: PaneProps) {
         )}
       </header>
       <Problem tune={tune} retry={() => void query.refetch()} />
+      {!editing && <Flag key={tune.id} tune={tune} />}
       <SheetView segments={tune.segments} mode={mode} explained={explains(tune)} />
       {search.stand && !editing && <Stand segments={tune.segments} onClose={closeStand} />}
     </article>

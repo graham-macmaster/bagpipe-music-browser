@@ -129,6 +129,18 @@ class Reading(Base):
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
+class Flag(Base):
+    """A person's mark that a tune was read wrongly."""
+
+    __tablename__ = "flags"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = _user()
+    tune_id: Mapped[int] = mapped_column(ForeignKey("tunes.id", ondelete="CASCADE"), unique=True)
+    note: Mapped[str]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
 class Lineage(Base):
     """Tells one library's backups from another's. A restore carries it over."""
 

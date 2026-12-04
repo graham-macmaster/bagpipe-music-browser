@@ -9,13 +9,13 @@ from bagpipe.library.models import Tune
 MAX_ID = 2**31 - 1
 
 
-def _no_nul(value: str) -> str:
+def no_nul(value: str) -> str:
     if "\x00" in value:
         raise ValueError("text cannot contain NUL")
     return value
 
 
-Text = Annotated[str, Field(max_length=200), AfterValidator(_no_nul)]
+Text = Annotated[str, Field(max_length=200), AfterValidator(no_nul)]
 
 
 class Request(BaseModel):
@@ -126,6 +126,7 @@ class TuneDetail(Setting):
     # Why the sheet music cannot be shown, if it cannot.
     problem: Literal["missing", "reconnect", "offline"] | None
     rebuildable: bool  # a copy of the source file is in storage
+    flag: str | None  # the note of a "this is wrong" mark; None if not marked
 
 
 class BookOut(BaseModel):

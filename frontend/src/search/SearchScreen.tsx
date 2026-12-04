@@ -3,6 +3,8 @@ import { useCallback, useEffect, useState } from "react";
 
 import { AddScreen } from "../add/AddScreen";
 import { DriveStatus } from "../drive/DriveStatus";
+import { FlaggedScreen } from "../flags/FlaggedScreen";
+import { useFlags } from "../flags/useFlags";
 import { TunePane } from "../tune/TunePane";
 import { Filters } from "./Filters";
 import type { AppSearch } from "./params";
@@ -14,6 +16,7 @@ export function SearchScreen() {
   const search: AppSearch = useSearch({ strict: false });
   const navigate = useNavigate();
   const inTune = search.tune !== undefined;
+  const { data: flags } = useFlags();
   const update = useCallback(
     (patch: AppSearch, { replace = true } = {}) =>
       void navigate({
@@ -53,7 +56,7 @@ export function SearchScreen() {
   }, [text, address, update]);
 
   return (
-    <div className="screen" data-open={inTune || search.view === "add"}>
+    <div className="screen" data-open={inTune || search.view !== undefined}>
       <aside className="list">
         <div className="search-bar">
           <input
@@ -79,6 +82,14 @@ export function SearchScreen() {
             });
           }}
         />
+        {!!flags?.length && (
+          <button
+            className="more"
+            onClick={() => update({ view: "flagged", tune: undefined }, { replace: false })}
+          >
+            Flagged pages ({flags.length})
+          </button>
+        )}
         <DriveStatus
           failed={search.drive === "failed"}
           add={() => update({ view: "add", tune: undefined }, { replace: false })}
@@ -87,6 +98,11 @@ export function SearchScreen() {
       <main className="pane">
         {search.view === "add" ? (
           <AddScreen back={() => update({ view: undefined })} />
+        ) : search.view === "flagged" ? (
+          <FlaggedScreen
+            back={() => update({ view: undefined })}
+            choose={(tune) => update({ tune, view: undefined }, { replace: false })}
+          />
         ) : search.tune === undefined ? (
           <p className="notice">Choose a tune to see its music.</p>
         ) : (

@@ -30,6 +30,7 @@ export function tune(extra: Partial<TuneDetail> = {}): TuneDetail {
     pdf_available: true,
     problem: null,
     rebuildable: false,
+    flag: null,
     ...extra,
   };
 }
