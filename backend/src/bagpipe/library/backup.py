@@ -15,6 +15,7 @@ from bagpipe.library.models import (
     Import,
     Lineage,
     Page,
+    Reading,
     Segment,
     SourceFile,
     StorageFolder,
@@ -34,7 +35,11 @@ _TABLES: list[tuple[str, type[Base], dict[str, str]]] = [
     ("suggestions", IdentitySuggestion, {"tune_id": "tunes", "identity_id": "identities"}),
     ("storage_folders", StorageFolder, {}),
     ("source_files", SourceFile, {}),
+    ("readings", Reading, {}),
 ]
+# Added since version 1 was first written.
+_LATER = {"readings"}
+_NEW_COLUMNS = {"reading_version"}
 
 
 def _columns(model: type[Base]) -> list[str]:
@@ -57,13 +62,27 @@ def export(session: Session, user_id: int) -> dict[str, Any]:
         rows = session.execute(select(table).where(table.c.user_id == user_id).order_by(table.c.id))
         data[name] = [
             {
-                column: value.isoformat() if isinstance(value, datetime) else value
+                # Runs are not kept: only what was paid for.
+                column: None
+                if column == "run_id"
+                else value.isoformat()
+                if isinstance(value, datetime)
+                else value
                 for column in _columns(model)
                 for value in [row._mapping[column]]
             }
             for row in rows
         ]
     return data
+
+
+def _held(session: Session, user_id: int, values: dict[str, Any]) -> bool:
+    """Whether this page was paid for here too, before the restore."""
+    same = [
+        getattr(Reading, name) == values[name]
+        for name in ("source_sha256", "source_page", "version")
+    ]
+    return bool(session.scalar(select(exists().where(Reading.user_id == user_id, *same))))
 
 
 def restore(session: Session, user_id: int, data: Any) -> None:
@@ -85,8 +104,16 @@ def restore(session: Session, user_id: int, data: Any) -> None:
     try:
         for name, model, references in _TABLES:
             numbers[name] = {}
-            for found in data[name]:
-                values = {column: found[column] for column in _columns(model) if column != "id"}
+            found_rows = data.get(name, []) if name in _LATER else data[name]
+            for found in found_rows:
+                # Columns added since a backup was made are left empty.
+                values = {
+                    column: found.get(column) if column in _NEW_COLUMNS else found[column]
+                    for column in _columns(model)
+                    if column != "id"
+                }
+                if model is Reading and _held(session, user_id, values):
+                    continue
                 for column, target in references.items():
                     if values[column] is not None:
                         values[column] = numbers[target][values[column]]

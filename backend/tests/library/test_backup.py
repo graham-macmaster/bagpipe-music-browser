@@ -12,7 +12,7 @@ from bagpipe.library.backup import export, restore
 from bagpipe.library.db import local_user, make_engine, migrate
 from bagpipe.library.edit import update_tune
 from bagpipe.library.identity import own_tune
-from bagpipe.library.models import StorageConnection, User
+from bagpipe.library.models import Reading, Run, StorageConnection, User
 from bagpipe.library.search import Query, search
 from bagpipe.storage.push import push
 from tests.conftest_db import throwaway_database
@@ -114,6 +114,7 @@ def test_export_has_no_secrets(library: Library) -> None:
         "imports",
         "library",
         "pages",
+        "readings",
         "segments",
         "source_files",
         "storage_folders",
@@ -125,3 +126,52 @@ def test_export_has_no_secrets(library: Library) -> None:
         assert secret not in text
     with library.session() as session:
         assert session.scalar(select(User.id))
+
+
+def reading(user_id: int, **values: Any) -> Reading:
+    row: dict[str, Any] = {"source_sha256": "abc", "source_page": 1, "version": "v1"}
+    return Reading(user_id=user_id, cost_usd=0.04, **{**row, **values})
+
+
+def test_readings_are_backed_up_and_restored(library: Library) -> None:
+    with library.session() as session, session.begin():
+        run = Run(user_id=library.user_id, limit_usd=10, batch=False)
+        session.add(run)
+        session.flush()
+        analysis = {"kind": "music"}
+        session.add(reading(library.user_id, analysis=analysis, run_id=run.id))
+    data = saved(library)
+    assert data["readings"][0]["run_id"] is None
+    with throwaway_database() as url:
+        migrate(url)
+        engine = make_engine(url)
+        with Session(engine) as session, session.begin():
+            user_id = local_user(session)
+            # Paid for here before restoring: it stays, and does not clash.
+            session.add(reading(user_id, error="unreadable"))
+            session.flush()
+            restore(session, user_id, data)
+        with Session(engine) as session:
+            (found,) = session.scalars(select(Reading))
+            assert found.error == "unreadable"
+        engine.dispose()
+    with throwaway_database() as url:
+        migrate(url)
+        engine = make_engine(url)
+        with Session(engine) as session, session.begin():
+            restore(session, local_user(session), data)
+        with Session(engine) as session:
+            (found,) = session.scalars(select(Reading))
+            assert (found.analysis, found.cost_usd, found.draft) == (analysis, 0.04, None)
+        engine.dispose()
+
+
+def test_a_backup_without_readings_restores(library: Library) -> None:
+    data = saved(library)
+    del data["readings"]
+    with throwaway_database() as url:
+        migrate(url)
+        engine = make_engine(url)
+        with Session(engine) as session, session.begin():
+            restore(session, local_user(session), data)
+        engine.dispose()

@@ -1,15 +1,15 @@
 """Library tables. Every row belongs to a user."""
 
 from datetime import datetime
-from typing import ClassVar
+from typing import Any, ClassVar
 
-from sqlalchemy import ForeignKey, Index, String, Text, UniqueConstraint, func
-from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy import ForeignKey, Index, Integer, String, Text, UniqueConstraint, func
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
 class Base(DeclarativeBase):
-    type_annotation_map: ClassVar = {str: Text, list[str]: ARRAY(String)}
+    type_annotation_map: ClassVar = {str: Text, list[str]: ARRAY(String), list[int]: ARRAY(Integer)}
 
 
 def _user() -> Mapped[int]:
@@ -74,6 +74,61 @@ class SourceFile(Base):
     file_id: Mapped[str]
 
 
+class Run(Base):
+    """What one confirmation allowed to be spent."""
+
+    __tablename__ = "runs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = _user()
+    limit_usd: Mapped[float]
+    batch: Mapped[bool]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class Job(Base):
+    """One source file being read in the background."""
+
+    __tablename__ = "jobs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = _user()
+    run_id: Mapped[int] = mapped_column(ForeignKey("runs.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str]  # add, reread
+    name: Mapped[str]
+    drive_file_id: Mapped[str | None]  # the file picked, until it has been copied
+    source_sha256: Mapped[str]
+    hint: Mapped[str]
+    book_title: Mapped[str | None]
+    pages: Mapped[list[int]]  # source pages, from 1
+    state: Mapped[str]  # waiting, reading, sending, batch, done, failed, paused, stopped
+    reason: Mapped[str | None]
+    batch_id: Mapped[str | None]
+    tunes: Mapped[int] = mapped_column(default=0)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class Reading(Base):
+    """What reading one source page gave. Paid for, so kept and never paid for twice."""
+
+    __tablename__ = "readings"
+    __table_args__ = (UniqueConstraint("user_id", "source_sha256", "source_page", "version"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = _user()
+    source_sha256: Mapped[str]
+    source_page: Mapped[int]
+    version: Mapped[str]
+    # Finished when either is set.
+    analysis: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    error: Mapped[str | None]
+    # A first pass from a batch, waiting for the second.
+    draft: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    cost_usd: Mapped[float]
+    run_id: Mapped[int | None] = mapped_column(ForeignKey("runs.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
 class Lineage(Base):
     """Tells one library's backups from another's. A restore carries it over."""
 
@@ -130,6 +185,8 @@ class Page(Base):
     image_file_id: Mapped[str | None]
     image_md5: Mapped[str | None]
     error: Mapped[str | None]
+    # The reading method that last read it; None for pages loaded from a folder.
+    reading_version: Mapped[str | None]
 
     parent: Mapped[Import] = relationship()
 

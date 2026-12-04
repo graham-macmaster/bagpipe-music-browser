@@ -13,5 +13,5 @@ def test_migration_matches_models(engine: Engine) -> None:
 
 def test_every_table_is_scoped_by_user() -> None:
     tables = [t for t in Base.metadata.tables.values() if t.name != "users"]
-    assert len(tables) == 12
+    assert len(tables) == 15
     assert all("user_id" in t.c for t in tables)
