@@ -36,6 +36,44 @@ class Access(Base):
     secret: Mapped[bytes]
 
 
+class StorageConnection(Base):
+    """A user's sign-in to their own cloud storage."""
+
+    __tablename__ = "storage_connections"
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, autoincrement=False
+    )
+    provider: Mapped[str]
+    refresh_token: Mapped[bytes]  # encrypted
+    connected_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class StorageFolder(Base):
+    """A folder the app made in storage, by its path below the user's drive."""
+
+    __tablename__ = "storage_folders"
+    __table_args__ = (UniqueConstraint("user_id", "path"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = _user()
+    path: Mapped[str]
+    file_id: Mapped[str]
+
+
+class SourceFile(Base):
+    """The copy in storage of a file that music was read from."""
+
+    __tablename__ = "source_files"
+    __table_args__ = (UniqueConstraint("user_id", "sha256"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = _user()
+    sha256: Mapped[str]
+    name: Mapped[str]
+    file_id: Mapped[str]
+
+
 class Import(Base):
     __tablename__ = "imports"
     __table_args__ = (UniqueConstraint("user_id", "root_path"),)
@@ -77,6 +115,9 @@ class Page(Base):
     kind: Mapped[str | None]
     attribution: Mapped[str]
     image_path: Mapped[str]
+    # Stored when both are set; an id alone means the stored copy is out of date.
+    image_file_id: Mapped[str | None]
+    image_md5: Mapped[str | None]
     error: Mapped[str | None]
 
     parent: Mapped[Import] = relationship()
@@ -124,6 +165,8 @@ class Tune(Base):
     attribution: Mapped[str]
     printed_page_number: Mapped[str | None]
     file_path: Mapped[str | None]
+    pdf_file_id: Mapped[str | None]
+    pdf_md5: Mapped[str | None]
     search_text: Mapped[str]
     reviewed: Mapped[bool] = mapped_column(default=False)
     edited_fields: Mapped[list[str]] = mapped_column(default=list)
