@@ -16,6 +16,7 @@ from bagpipe.library.models import (
     Import,
     Lineage,
     Page,
+    Proposal,
     Reading,
     Segment,
     SourceFile,
@@ -38,9 +39,10 @@ _TABLES: list[tuple[str, type[Base], dict[str, str]]] = [
     ("source_files", SourceFile, {}),
     ("readings", Reading, {}),
     ("flags", Flag, {"tune_id": "tunes"}),
+    ("proposals", Proposal, {}),
 ]
 # Added since version 1 was first written.
-_LATER = {"readings", "flags"}
+_LATER = {"readings", "flags", "proposals"}
 _NEW_COLUMNS = {"reading_version"}
 
 
@@ -64,9 +66,9 @@ def export(session: Session, user_id: int) -> dict[str, Any]:
         rows = session.execute(select(table).where(table.c.user_id == user_id).order_by(table.c.id))
         data[name] = [
             {
-                # Runs are not kept: only what was paid for.
+                # Runs and jobs are not kept: only what was paid for.
                 column: None
-                if column == "run_id"
+                if column in ("run_id", "job_id")
                 else value.isoformat()
                 if isinstance(value, datetime)
                 else value
@@ -119,6 +121,8 @@ def restore(session: Session, user_id: int, data: Any) -> None:
                 for column, target in references.items():
                     if values[column] is not None:
                         values[column] = numbers[target][values[column]]
+                if "page_ids" in values:
+                    values["page_ids"] = [numbers["pages"][i] for i in values["page_ids"]]
                 if "created_at" in values:
                     values["created_at"] = datetime.fromisoformat(values["created_at"])
                 row = model(user_id=user_id, **values)

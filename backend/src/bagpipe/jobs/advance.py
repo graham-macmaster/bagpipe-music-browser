@@ -16,11 +16,11 @@ from bagpipe.extraction.analyze import AnalysisError
 from bagpipe.extraction.books import SourceHint
 from bagpipe.extraction.cost import estimate_cost
 from bagpipe.extraction.ingest import IngestError
-from bagpipe.extraction.pipeline import build_index, prepare
+from bagpipe.extraction.pipeline import build_index, prepare, prepare_pages
 from bagpipe.extraction.reader import Unavailable
 from bagpipe.extraction.split import safe_name, write_outputs
 from bagpipe.extraction.types import Page, PageAnalysis
-from bagpipe.jobs import batch
+from bagpipe.jobs import batch, reread
 from bagpipe.jobs.state import (
     ACTIVE,
     Context,
@@ -101,13 +101,18 @@ def _copy(context: Context, session: Session, job: Job, source: Path) -> None:
     session.commit()
 
 
-def _prepare(job_id: int, source: Path) -> list[Page]:
-    record = job_dir(job_id) / "pages.json"
+def _prepare(job: Job, source: Path) -> list[Page]:
+    record = job_dir(job.id) / "pages.json"
     if record.is_file():
         pages = _PAGES.validate_json(record.read_bytes())
-        if all(p.image_path.is_file() for p in pages):
+        held = {p.source_page for p in pages if p.image_path.is_file()}
+        if held >= set(job.pages):
             return pages
-    pages = prepare([source], job_dir(job_id) / ".work")
+    work = job_dir(job.id) / ".work"
+    if job.kind == "reread":
+        pages = prepare_pages(source, job.source_sha256, job.pages, work)
+    else:
+        pages = prepare([source], work)
     partial = record.with_suffix(".tmp")
     partial.write_bytes(_PAGES.dump_json(pages))
     partial.replace(record)
@@ -190,16 +195,22 @@ def _finish(context: Context, session: Session, job: Job, pages: list[Page]) -> 
 
 def _step(context: Context, session: Session, job: Job) -> float | None:
     source = _source(context, session, job)
-    if job.state != "stopped":
+    if job.state != "stopped" and job.kind == "add":
         _copy(context, session, job, source)
-    pages = _prepare(job.id, source)
+    pages = _prepare(job, source)
     if session.get_one(Run, job.run_id).batch:
         delay = batch.step(context, session, job, pages)
         if delay is not None:
             return delay
     elif _read_next(context, session, job, pages):
         return 0
-    _finish(context, session, job, pages)
+    if job.kind == "add":
+        _finish(context, session, job, pages)
+        return None
+    if reread.extend(context, session, job):
+        return 0
+    reread.finish(context, session, job)
+    shutil.rmtree(job_dir(job.id), ignore_errors=True)
     return None
 
 

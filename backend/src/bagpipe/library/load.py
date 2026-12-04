@@ -18,7 +18,7 @@ from bagpipe.library.matching import search_text, title_key
 from bagpipe.library.models import Book, Import, Page, Segment, Tune, TuneIdentity
 from bagpipe.storage.hashes import md5_of
 
-_READ_FIELDS = ("title", "alt_titles", "composer", "arranger", "tune_type", "time_signature")
+READ_FIELDS = ("title", "alt_titles", "composer", "arranger", "tune_type", "time_signature")
 _MIN_OVERLAP = 0.5
 _MISSING = "missing_from_reload"
 
@@ -72,7 +72,7 @@ def _check_stored(root: Path, relative: str, md5: str | None) -> str | None:
     return md5
 
 
-def _overlap(box: types.Box, segment: Segment) -> float:
+def overlap(box: types.Box, segment: Segment) -> float:
     width = min(box.x1, segment.x1) - max(box.x0, segment.x0)
     height = min(box.y1, segment.y1) - max(box.y0, segment.y0)
     if width <= 0 or height <= 0:
@@ -83,7 +83,7 @@ def _overlap(box: types.Box, segment: Segment) -> float:
     return shared / union
 
 
-def _pair(
+def pair_tunes(
     tunes: list[types.Tune], pages: dict[int, Page], candidates: list[Tune]
 ) -> dict[str, Tune]:
     """Which existing row each tune just read is, by place on the page first.
@@ -97,10 +97,10 @@ def _pair(
         for tune in candidates:
             if first is None or tune.segments[0].page_id != first.id:
                 continue
-            overlap = _overlap(new.segments[0].box, tune.segments[0])
+            shared = overlap(new.segments[0].box, tune.segments[0])
             same = not nameless(new.title) and title_key(tune.read_title) == title_key(new.title)
-            if overlap >= _MIN_OVERLAP or same:
-                options.append(((overlap >= _MIN_OVERLAP, same, overlap), new.id, tune))
+            if shared >= _MIN_OVERLAP or same:
+                options.append(((shared >= _MIN_OVERLAP, same, shared), new.id, tune))
     pairs: dict[str, Tune] = {}
     taken: set[int] = set()
     for _, new_id, tune in sorted(options, key=lambda option: option[0], reverse=True):
@@ -188,7 +188,7 @@ def _pages(
 
 
 def _apply(tune: Tune, new: types.Tune, pages: dict[int, Page], books: dict[str, Book]) -> None:
-    for name in _READ_FIELDS:
+    for name in READ_FIELDS:
         if not tune.reviewed and name not in (tune.edited_fields or []):
             setattr(tune, name, getattr(new, name))
     book = books.get(new.book_key or "")
@@ -277,7 +277,7 @@ def load_output(
         )
     )
     report = LoadReport()
-    pairs = _pair(index.tunes, pages, candidates)
+    pairs = pair_tunes(index.tunes, pages, candidates)
     for new in index.tunes:
         first = pages.get(new.segments[0].page_seq)
         if first is None:

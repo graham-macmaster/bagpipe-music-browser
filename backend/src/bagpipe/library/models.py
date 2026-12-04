@@ -141,6 +141,22 @@ class Flag(Base):
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
+class Proposal(Base):
+    """A new reading of some pages, waiting for a person to accept or discard."""
+
+    __tablename__ = "proposals"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = _user()
+    job_id: Mapped[int | None] = mapped_column(
+        ForeignKey("jobs.id", ondelete="SET NULL"), index=True
+    )
+    page_ids: Mapped[list[int]]
+    version: Mapped[str]
+    state: Mapped[str]  # pending, accepted, discarded
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
 class Lineage(Base):
     """Tells one library's backups from another's. A restore carries it over."""
 

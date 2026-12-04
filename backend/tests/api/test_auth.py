@@ -37,6 +37,8 @@ ROUTES = [
     ("PUT", "/api/tunes/1/flag"),
     ("DELETE", "/api/tunes/1/flag"),
     ("GET", "/api/flags"),
+    ("POST", "/api/rereads/plan"),
+    ("POST", "/api/rereads"),
     ("GET", "/api/nothing"),
     ("GET", "/docs"),
     ("GET", "/docs/oauth2-redirect"),

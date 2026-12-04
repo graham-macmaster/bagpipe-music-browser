@@ -155,6 +155,7 @@ SPENDING = [
     ("/api/jobs/1/stop", {}),
     ("/api/jobs/1/resume", {}),
     ("/api/jobs/1/retry", {}),
+    ("/api/rereads", {"older": True, "limit_usd": 1}),
 ]
 
 
@@ -188,3 +189,26 @@ def test_passcode_covers_the_new_routes(setup: Setup) -> None:
         assert client.get(path).status_code == 401
     for path, body in [*SPENDING, ("/api/estimate", {"pages": 1})]:
         assert client.post(path, json=body).status_code == 401
+
+
+def test_reread_plan_and_start(setup: Setup) -> None:
+    setup.start(setup.inspect(setup.pick()))
+    added = setup.jobs()[0]["id"]
+    setup.world.run(added)
+    setup.world.reader.version = "v2"
+    plan = setup.client.post("/api/rereads/plan", json={"job_id": added}).json()
+    assert (plan["pages"], plan["to_pay"], plan["batch"], plan["no_source"]) == (2, 2, False, [])
+    assert plan["cost_usd"] > 0
+    assert len(setup.jobs()) == 1  # planning starts nothing
+    answer = setup.client.post("/api/rereads", json={"older": True, "limit_usd": 5})
+    assert answer.status_code == 200
+    again = setup.jobs()[0]
+    assert (again["kind"], again["total_pages"], again["limit_usd"]) == ("reread", 2, 5)
+    assert (
+        setup.client.post("/api/rereads", json={"older": True, "limit_usd": 5}).status_code == 409
+    )
+
+
+@pytest.mark.parametrize("body", [{}, {"older": True, "flagged": True}, {"page_ids": []}])
+def test_reread_needs_one_selection(setup: Setup, body: dict[str, Any]) -> None:
+    assert setup.client.post("/api/rereads/plan", json=body).status_code == 422

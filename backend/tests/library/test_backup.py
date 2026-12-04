@@ -12,7 +12,7 @@ from bagpipe.library.backup import export, restore
 from bagpipe.library.db import local_user, make_engine, migrate
 from bagpipe.library.edit import update_tune
 from bagpipe.library.identity import own_tune
-from bagpipe.library.models import Flag, Reading, Run, StorageConnection, Tune, User
+from bagpipe.library.models import Flag, Page, Proposal, Reading, Run, StorageConnection, Tune, User
 from bagpipe.library.search import Query, search
 from bagpipe.storage.push import push
 from tests.conftest_db import throwaway_database
@@ -115,6 +115,7 @@ def test_export_has_no_secrets(library: Library) -> None:
         "imports",
         "library",
         "pages",
+        "proposals",
         "readings",
         "segments",
         "source_files",
@@ -196,3 +197,24 @@ def test_flags_are_backed_up_and_old_backups_restore(library: Library) -> None:
                 if flags:
                     assert session.get_one(Tune, flags[0].tune_id).title == "My March"
             engine.dispose()
+
+
+def test_proposals_are_restored_onto_the_new_page_rows(library: Library) -> None:
+    with library.session() as session, session.begin():
+        page = session.scalars(select(Page).order_by(Page.id.desc())).first()
+        assert page
+        name = page.image_file_id
+        session.add(
+            Proposal(user_id=library.user_id, page_ids=[page.id], version="v2", state="pending")
+        )
+    data = saved(library)
+    with throwaway_database() as url:
+        migrate(url)
+        engine = make_engine(url)
+        with Session(engine) as session, session.begin():
+            restore(session, local_user(session), data)
+        with Session(engine) as session:
+            (found,) = session.scalars(select(Proposal))
+            assert session.get_one(Page, found.page_ids[0]).image_file_id == name
+            assert found.job_id is None
+        engine.dispose()

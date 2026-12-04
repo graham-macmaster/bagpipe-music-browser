@@ -5,12 +5,12 @@ import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Response
 from fastapi import Path as PathParam
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
@@ -20,7 +20,7 @@ from bagpipe.extraction.books import SourceHint
 from bagpipe.extraction.cost import estimate
 from bagpipe.extraction.ingest import SUPPORTED_SUFFIXES, IngestError, count_pages
 from bagpipe.extraction.reader import Unavailable
-from bagpipe.jobs import advance
+from bagpipe.jobs import advance, reread
 from bagpipe.jobs.queue import Queue
 from bagpipe.jobs.state import ACTIVE, Context, finished, spent
 from bagpipe.jobs.work import staged, work_dir
@@ -86,6 +86,38 @@ class Estimate(BaseModel):
 
 class Resume(schemas.Request):
     limit_usd: float | None = Field(None, gt=0, le=1000)
+
+
+class PageSelection(schemas.Request):
+    """Exactly one way of saying which pages."""
+
+    page_ids: list[Annotated[int, Field(ge=1, le=schemas.MAX_ID)]] | None = Field(
+        None, min_length=1, max_length=10_000
+    )
+    flagged: Literal[True] | None = None
+    book_id: int | None = Field(None, ge=1, le=schemas.MAX_ID)
+    job_id: int | None = Field(None, ge=1, le=schemas.MAX_ID)
+    older: Literal[True] | None = None
+
+    @model_validator(mode="after")
+    def one(self) -> Self:
+        chosen = (self.page_ids, self.flagged, self.book_id, self.job_id, self.older)
+        if sum(value is not None for value in chosen) != 1:
+            raise ValueError("say which pages in exactly one way")
+        return self
+
+
+class NewReread(PageSelection):
+    limit_usd: float = Field(gt=0, le=1000)
+
+
+class Plan(BaseModel):
+    pages: int
+    to_pay: int
+    cost_usd: float
+    batch: bool
+    no_source: list[str]
+    can_read: bool
 
 
 class JobOut(BaseModel):
@@ -250,6 +282,49 @@ def add_adds(
             session.add_all(made)
             session.commit()
             run_id, job_ids = run.id, [job.id for job in made]
+        for job_id in job_ids:
+            wake(job_id)
+        return RunOut(run_id=run_id)
+
+    def selected(session: Session, body: PageSelection) -> reread.Selection:
+        version = jobs_context().reader.version
+        pages = reread.chosen(
+            session,
+            user_id,
+            version,
+            page_ids=body.page_ids,
+            flagged=bool(body.flagged),
+            book_id=body.book_id,
+            job_id=body.job_id,
+            older=bool(body.older),
+        )
+        return reread.select_pages(session, user_id, version, pages)
+
+    @app.post("/api/rereads/plan")
+    def plan(body: PageSelection) -> Plan:
+        with Session(engine) as session:
+            found = selected(session, body)
+        return Plan(
+            pages=found.pages,
+            to_pay=found.to_pay,
+            cost_usd=found.cost_usd,
+            batch=found.batch,
+            no_source=found.no_source,
+            can_read=cannot_read() is None,
+        )
+
+    @app.post("/api/rereads", dependencies=local)
+    def read_again(body: NewReread) -> RunOut:
+        with adding, Session(engine) as session:
+            storage(session)  # refuses if Drive is not connected
+            found = selected(session, body)
+            if found.to_pay and (problem := cannot_read()):
+                raise HTTPException(409, problem)
+            job_ids = reread.start(session, user_id, found, body.limit_usd)
+            if not job_ids:
+                raise HTTPException(409, "there is nothing to read again")
+            run_id = session.get_one(Job, job_ids[0]).run_id
+            session.commit()
         for job_id in job_ids:
             wake(job_id)
         return RunOut(run_id=run_id)

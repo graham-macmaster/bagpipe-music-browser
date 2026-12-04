@@ -11,7 +11,7 @@ from bagpipe.extraction.analyze import AnalysisError
 from bagpipe.extraction.assemble import assemble_tunes
 from bagpipe.extraction.books import SourceHint, attribute_books
 from bagpipe.extraction.cost import estimate_cost
-from bagpipe.extraction.ingest import ingest
+from bagpipe.extraction.ingest import ingest, render_page
 from bagpipe.extraction.normalize import normalize_page
 from bagpipe.extraction.types import (
     Attribution,
@@ -108,6 +108,25 @@ def run_pipeline(
 def prepare(sources: list[Path], work_dir: Path) -> list[Page]:
     """Page images ready to be read, one for each page of the sources."""
     return [normalize_page(p, work_dir / "pages") for p in ingest(sources, work_dir / "raw")]
+
+
+def prepare_pages(source: Path, sha256: str, numbers: list[int], work_dir: Path) -> list[Page]:
+    """Only the given pages of one source, made as `prepare` would make them."""
+    raw = work_dir / "raw"
+    raw.mkdir(parents=True, exist_ok=True)
+    pages = []
+    for number in numbers:
+        image = raw / f"{number}.png"
+        render_page(source, number).save(image)
+        page = Page(
+            seq=number,
+            source_name=source.name,
+            source_page=number,
+            image_path=image,
+            source_sha256=sha256,
+        )
+        pages.append(normalize_page(page, work_dir / "pages"))
+    return pages
 
 
 def build_index(
