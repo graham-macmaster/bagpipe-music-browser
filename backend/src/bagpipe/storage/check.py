@@ -59,7 +59,8 @@ _PAGE = """<!doctype html>
 <script>
   const settings = {settings};
   function show(text) {{ document.getElementById("status").textContent = text; }}
-  function open() {{
+  // Not "open": inside an onload attribute that means document.open.
+  function openPicker() {{
     gapi.load("picker", () => {{
       new google.picker.PickerBuilder()
         .addView(new google.picker.DocsView().setMimeTypes(
@@ -78,7 +79,8 @@ _PAGE = """<!doctype html>
     }});
   }}
 </script>
-<script src="https://apis.google.com/js/api.js" onload="open()"></script>
+<script src="https://apis.google.com/js/api.js" onload="openPicker()"
+  onerror="show('Could not load the picker from Google. Is something blocking it?')"></script>
 """
 
 
