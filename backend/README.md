@@ -70,8 +70,11 @@ You need your own Google Cloud project (free):
 1. At <https://console.cloud.google.com>, make a project.
 2. Under "APIs & Services", enable **Google Drive API** and **Google Picker API**.
 3. Set up the consent screen ("Google Auth Platform"): user type External; add only
-   the scope `https://www.googleapis.com/auth/drive.file`; then **publish the app**
-   ("In production"). Left in "Testing", sign-in expires every week.
+   the scope `https://www.googleapis.com/auth/drive.file`; under **Audience**, add
+   your own Google account as a **test user**. While the app is in "Testing",
+   sign-in expires every **7 days** and you connect again. Publishing it ("In
+   production") stops that, but Google first requires a home page and a privacy
+   policy page on a domain you list under **Branding**.
 4. Create an OAuth client of type **Web application** with authorised JavaScript
    origin `http://localhost:8000` and redirect URI
    `http://localhost:8000/api/drive/callback`.
