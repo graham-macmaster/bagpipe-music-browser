@@ -13,6 +13,9 @@ from bagpipe.extraction.types import Page
 
 Pixels = NDArray[np.uint8]
 
+# Change when pages are prepared differently, so that they count as an older version.
+PREPARATION = "1"
+
 MIN_PAPER_AREA = 0.5
 MAX_PAPER_AREA = 0.98
 MIN_PAPER_CONTRAST = 40

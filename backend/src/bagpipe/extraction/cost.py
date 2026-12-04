@@ -9,6 +9,10 @@ PRICES: dict[str, tuple[float, float]] = {
 FIRST_PASS_MODEL = "claude-sonnet-5-5"
 ESCALATION_MODEL = "claude-opus-5-5"
 
+# Message Batches charge half; used for jobs of more than BATCH_AT pages.
+BATCH_DISCOUNT = 0.5
+BATCH_AT = 20
+
 _ESTIMATED_INPUT_TOKENS = 7000
 _ESTIMATED_OUTPUT_TOKENS = 3000
 _ESTIMATED_ESCALATION_RATE = 0.2
@@ -23,3 +27,9 @@ def estimate_cost(page_count: int) -> float:
     first = usage_cost(FIRST_PASS_MODEL, _ESTIMATED_INPUT_TOKENS, _ESTIMATED_OUTPUT_TOKENS)
     again = usage_cost(ESCALATION_MODEL, _ESTIMATED_INPUT_TOKENS, _ESTIMATED_OUTPUT_TOKENS)
     return page_count * (first + _ESTIMATED_ESCALATION_RATE * again)
+
+
+def estimate(page_count: int) -> tuple[float, bool]:
+    """The expected cost, and whether so many pages go as a batch."""
+    batch = page_count > BATCH_AT
+    return estimate_cost(page_count) * (BATCH_DISCOUNT if batch else 1.0), batch

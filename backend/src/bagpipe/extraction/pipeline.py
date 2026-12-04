@@ -73,11 +73,11 @@ def run_pipeline(
     cache_dir = work_dir / "cache"
     cache_dir.mkdir(parents=True, exist_ok=True)
     progress("Preparing pages...")
-    pages = [normalize_page(p, work_dir / "pages") for p in ingest(sources, work_dir / "raw")]
+    pages = prepare(sources, work_dir)
 
     spent = 0.0
     counted: set[Path] = set()
-    results: list[PageResult] = []
+    analyses: dict[int, PageAnalysis | str] = {}
     for page in pages:
         path = _cache_path(cache_dir, page, analyzer.fingerprint)
         cached = _load(path)
@@ -100,15 +100,35 @@ def run_pipeline(
         if cached and path not in counted:
             counted.add(path)
             spent += cached.cost_usd
-        results.append(
-            PageResult(
-                page=page,
-                analysis=cached.analysis if cached else None,
-                error=error,
-                attribution=Attribution.UNKNOWN,
-                book_key=None,
-            )
-        )
+        analyses[page.seq] = cached.analysis if cached else error or "not read"
 
+    return build_index(pages, analyses, hint=hint, book_title=book_title, cost_usd=spent)
+
+
+def prepare(sources: list[Path], work_dir: Path) -> list[Page]:
+    """Page images ready to be read, one for each page of the sources."""
+    return [normalize_page(p, work_dir / "pages") for p in ingest(sources, work_dir / "raw")]
+
+
+def build_index(
+    pages: list[Page],
+    analyses: dict[int, PageAnalysis | str],
+    *,
+    hint: SourceHint = SourceHint.AUTO,
+    book_title: str | None = None,
+    cost_usd: float,
+) -> Index:
+    """Books and tunes, from each page's reading or why it has none, keyed by seq."""
+    results = [
+        PageResult(
+            page=page,
+            analysis=found if isinstance(found, PageAnalysis) else None,
+            error=found if isinstance(found, str) else None,
+            attribution=Attribution.UNKNOWN,
+            book_key=None,
+        )
+        for page in pages
+        for found in [analyses[page.seq]]
+    ]
     results, books = attribute_books(results, hint, book_title)
-    return Index(books=books, pages=results, tunes=assemble_tunes(results), cost_usd=spent)
+    return Index(books=books, pages=results, tunes=assemble_tunes(results), cost_usd=cost_usd)

@@ -5,12 +5,19 @@ import io
 import math
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import anthropic
 from PIL import Image
 from pydantic import ValidationError
 
-from bagpipe.extraction.cost import ESCALATION_MODEL, FIRST_PASS_MODEL, PRICES, usage_cost
+from bagpipe.extraction.cost import (
+    BATCH_DISCOUNT,
+    ESCALATION_MODEL,
+    FIRST_PASS_MODEL,
+    PRICES,
+    usage_cost,
+)
 from bagpipe.extraction.types import (
     BookHint,
     Box,
@@ -112,7 +119,7 @@ class AnalysisError(Exception):
 
 
 @dataclass
-class _Attempt:
+class Attempt:
     analysis: PageAnalysis | None
     cost_usd: float
     problem: str | None = None
@@ -170,17 +177,77 @@ def _to_analysis(wire: _WirePage, width: int, height: int) -> PageAnalysis:
     )
 
 
+def combine(first: Attempt, second: Attempt | None) -> tuple[PageAnalysis, float]:
+    """The reading to keep of one page, and what both attempts cost."""
+    if second is None:
+        if first.analysis is None:
+            raise AnalysisError(first.problem or "unusable reply", first.cost_usd)
+        return first.analysis, first.cost_usd
+    spent = first.cost_usd + second.cost_usd
+    best = second if second.analysis is not None else first
+    if best.analysis is None:
+        raise AnalysisError(second.problem or "unusable reply", spent)
+    analysis = best.analysis
+    if best.doubtful:
+        analysis = analysis.model_copy(update={"flags": [*analysis.flags, "needs_review"]})
+    return analysis, spent
+
+
+def _request(model: str, data: str, width: int, height: int) -> dict[str, Any]:
+    return {
+        "model": model,
+        "max_tokens": 16000,
+        "thinking": {"type": "adaptive"},
+        "output_config": {
+            "effort": "medium",
+            "format": {"type": "json_schema", "schema": anthropic.transform_schema(_WirePage)},
+        },
+        "messages": [
+            {
+                "role": "user",
+                "content": [
+                    {
+                        "type": "image",
+                        "source": {"type": "base64", "media_type": "image/jpeg", "data": data},
+                    },
+                    {"type": "text", "text": INSTRUCTIONS.format(width=width, height=height)},
+                ],
+            }
+        ],
+    }
+
+
+def _attempt_from(
+    response: Any, model: str, width: int, height: int, discount: float = 1.0
+) -> Attempt:
+    served_by = response.model if response.model in PRICES else model
+    cost = usage_cost(served_by, response.usage.input_tokens, response.usage.output_tokens)
+    cost *= discount
+    if response.stop_reason != "end_turn":
+        return Attempt(None, cost, f"model stopped early: {response.stop_reason}")
+    text = next((b.text for b in response.content if b.type == "text"), "")
+    try:
+        wire = _WirePage.model_validate_json(text)
+    except ValidationError:
+        return Attempt(None, cost, "model reply did not match the schema")
+    return Attempt(_to_analysis(wire, width, height), cost)
+
+
 class PageAnalyzer:
     def __init__(
         self,
         client: anthropic.Anthropic,
         model: str = FIRST_PASS_MODEL,
         escalation_model: str = ESCALATION_MODEL,
+        *,
+        stop_on: tuple[type[Exception], ...] = (),
     ) -> None:
+        """`stop_on` errors in the first pass are raised, not blamed on the page."""
         for name in (model, escalation_model):
             if name not in PRICES:
                 raise ValueError(f"no price known for model {name}")
         self.client = client
+        self.raised: tuple[type[Exception], ...] = _FATAL + stop_on
         self.model = model
         self.escalation_model = escalation_model
 
@@ -188,64 +255,37 @@ class PageAnalyzer:
     def fingerprint(self) -> str:
         return f"{self.model}|{self.escalation_model}|{INSTRUCTIONS}"
 
+    def params(self, image_path: Path, model: str) -> dict[str, Any]:
+        """The request for one page, as the Batches API takes it."""
+        return _request(model, *_encode(image_path))
+
+    def parse(self, model: str, message: Any, image_path: Path, *, batch: bool) -> Attempt:
+        _, width, height = _encode(image_path)
+        return _attempt_from(message, model, width, height, BATCH_DISCOUNT if batch else 1.0)
+
     def analyze(self, image_path: Path) -> tuple[PageAnalysis, float]:
         data, width, height = _encode(image_path)
         try:
             first = self._attempt(self.model, data, width, height)
-        except _FATAL:
+        except self.raised:
             raise
         except anthropic.APIError as error:
             raise AnalysisError(f"API error: {error}") from error
         if first.analysis is not None and not first.doubtful:
-            return first.analysis, first.cost_usd
+            return combine(first, None)
 
         try:
             second = self._attempt(self.escalation_model, data, width, height)
         except _FATAL:
             raise
         except anthropic.APIError as error:
-            second = _Attempt(None, 0.0, f"API error: {error}")
-        spent = first.cost_usd + second.cost_usd
+            second = Attempt(None, 0.0, f"API error: {error}")
+        return combine(first, second)
 
-        best = second if second.analysis is not None else first
-        if best.analysis is None:
-            raise AnalysisError(second.problem or "unusable reply", spent)
-        analysis = best.analysis
-        if best.doubtful:
-            analysis = analysis.model_copy(update={"flags": [*analysis.flags, "needs_review"]})
-        return analysis, spent
-
-    def _attempt(self, model: str, data: str, width: int, height: int) -> _Attempt:
+    def _attempt(self, model: str, data: str, width: int, height: int) -> Attempt:
         response = self.client.beta.messages.create(
-            model=model,
-            max_tokens=16000,
             betas=["server-side-fallback-2026-07-01"],
             fallbacks="default",
-            thinking={"type": "adaptive"},
-            output_config={
-                "effort": "medium",
-                "format": {"type": "json_schema", "schema": anthropic.transform_schema(_WirePage)},
-            },
-            messages=[
-                {
-                    "role": "user",
-                    "content": [
-                        {
-                            "type": "image",
-                            "source": {"type": "base64", "media_type": "image/jpeg", "data": data},
-                        },
-                        {"type": "text", "text": INSTRUCTIONS.format(width=width, height=height)},
-                    ],
-                }
-            ],
+            **_request(model, data, width, height),
         )
-        served_by = response.model if response.model in PRICES else model
-        cost = usage_cost(served_by, response.usage.input_tokens, response.usage.output_tokens)
-        if response.stop_reason != "end_turn":
-            return _Attempt(None, cost, f"model stopped early: {response.stop_reason}")
-        text = next((b.text for b in response.content if b.type == "text"), "")
-        try:
-            wire = _WirePage.model_validate_json(text)
-        except ValidationError:
-            return _Attempt(None, cost, "model reply did not match the schema")
-        return _Attempt(_to_analysis(wire, width, height), cost)
+        return _attempt_from(response, model, width, height)
