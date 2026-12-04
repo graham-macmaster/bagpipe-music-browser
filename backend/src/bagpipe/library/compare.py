@@ -19,6 +19,8 @@ class Comparison:
     changed: list[tuple[Tune, types.Tune]] = field(default_factory=list)
     # Not in the new reading, but a person has worked on them.
     kept_by_person: list[Tune] = field(default_factory=list)
+    # Every new tune that is an old one, by the new one's id, changed or not.
+    paired: dict[str, Tune] = field(default_factory=dict)
 
     @property
     def differs(self) -> bool:
@@ -68,7 +70,7 @@ def compare(
     }
     old = tunes_on(session, user_id, page_ids)
     pairs = pair_tunes(new, pages, old)
-    found = Comparison()
+    found = Comparison(paired=pairs)
     for tune in new:
         match = pairs.get(tune.id)
         if match is None:

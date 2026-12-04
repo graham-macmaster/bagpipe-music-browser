@@ -31,7 +31,9 @@ def _gone(storage: Storage, file_id: str | None, md5: str | None) -> bool:
     return False
 
 
-def _source(session: Session, user_id: int, storage: Storage, page: Page, folder: Path) -> Path:
+def fetch_source(
+    session: Session, user_id: int, storage: Storage, page: Page, folder: Path
+) -> Path:
     gone = SourceGone(f"the copy of {page.source_name} is gone; add the file again")
     row = session.scalar(
         select(SourceFile).where(
@@ -51,7 +53,7 @@ def _source(session: Session, user_id: int, storage: Storage, page: Page, folder
     return target
 
 
-def _page_image(source: Path, page: Page, target: Path) -> None:
+def prepare_again(source: Path, page: Page, target: Path) -> None:
     """The same steps as when the page was first read, so that tune boxes still fit."""
     try:
         normalize(render_page(source, page.source_page)).save(target, quality=92)
@@ -68,11 +70,11 @@ def rebuild(session: Session, user_id: int, tune_id: int, storage: Storage) -> N
     with tempfile.TemporaryDirectory() as temporary:
         work = Path(temporary)
         # Fetch every source before changing anything.
-        sources = {p.id: _source(session, user_id, storage, p, work) for p in lost}
+        sources = {p.id: fetch_source(session, user_id, storage, p, work) for p in lost}
         images: dict[int, Path] = {}
         for page in lost:
             images[page.id] = work / f"{page.id}.jpg"
-            _page_image(sources[page.id], page, images[page.id])
+            prepare_again(sources[page.id], page, images[page.id])
         folders = Folders(session, user_id, storage)
         for page in lost:
             book = session.get(Book, page.book_id) if page.book_id else None

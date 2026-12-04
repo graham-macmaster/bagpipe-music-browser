@@ -20,7 +20,7 @@ from bagpipe.storage.hashes import md5_of
 
 READ_FIELDS = ("title", "alt_titles", "composer", "arranger", "tune_type", "time_signature")
 _MIN_OVERLAP = 0.5
-_MISSING = "missing_from_reload"
+MISSING = "missing_from_reload"
 
 
 class LoadError(Exception):
@@ -187,7 +187,9 @@ def _pages(
     return pages
 
 
-def _apply(tune: Tune, new: types.Tune, pages: dict[int, Page], books: dict[str, Book]) -> None:
+def apply_reading(
+    tune: Tune, new: types.Tune, pages: dict[int, Page], books: dict[str, Book]
+) -> None:
     for name in READ_FIELDS:
         if not tune.reviewed and name not in (tune.edited_fields or []):
             setattr(tune, name, getattr(new, name))
@@ -215,7 +217,7 @@ def _apply(tune: Tune, new: types.Tune, pages: dict[int, Page], books: dict[str,
     ]
 
 
-def _delete_unused(session: Session, user_id: int) -> None:
+def delete_unused(session: Session, user_id: int) -> None:
     for identity in session.scalars(
         select(TuneIdentity).where(
             TuneIdentity.user_id == user_id,
@@ -290,7 +292,7 @@ def load_output(
             tune = Tune(user_id=user_id, edited_fields=[], reviewed=False)
             report.added += 1
         tune.parent = record
-        _apply(tune, new, pages, books)
+        apply_reading(tune, new, pages, books)
         tune.pdf_md5 = _check_stored(root, new.file or "", tune.pdf_md5)
         if tune.identity_locked:
             session.flush()
@@ -308,7 +310,7 @@ def load_output(
         if page_id in unread:
             continue
         if tune.reviewed or tune.edited_fields or tune.identity_locked:
-            tune.flags = sorted({*tune.flags, _MISSING})
+            tune.flags = sorted({*tune.flags, MISSING})
             report.kept += 1
         else:
             session.delete(tune)
@@ -328,6 +330,6 @@ def load_output(
             session.scalars(select(Page.printed_page_number).where(Page.book_id == book.id))
         )
         book.is_partial = book.partial_by_hint or is_partial(numbers)
-    _delete_unused(session, user_id)
+    delete_unused(session, user_id)
     session.flush()
     return report
