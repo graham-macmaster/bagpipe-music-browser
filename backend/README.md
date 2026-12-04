@@ -42,6 +42,9 @@ The output contains copyrighted music. Keep it on your machine; never commit it.
     (cd ../frontend && npm install && npm run build)   # once, and after updates
     uv run bagpipe serve              # the app, on http://127.0.0.1:8000
 
+To rebuild and run in one step (it starts the database too), use `./run.sh` from
+the top folder, or `./run.sh --lan` for tablets and phones. Stop it with Ctrl-C.
+
 The API is described at `http://127.0.0.1:8000/docs`, for example:
 
     curl 'http://127.0.0.1:8000/api/search?q=foxhunter'
