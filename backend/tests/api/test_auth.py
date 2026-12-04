@@ -21,6 +21,7 @@ ROUTES = [
     ("PUT", "/api/tunes/1/identity"),
     ("DELETE", "/api/suggestions/1"),
     ("GET", "/api/tunes/1/pdf"),
+    ("POST", "/api/tunes/1/rebuild"),
     ("GET", "/api/pages/1/image"),
     ("GET", "/api/drive"),
     ("POST", "/api/drive/connect"),

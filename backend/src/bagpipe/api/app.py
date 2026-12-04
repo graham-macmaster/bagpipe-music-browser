@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Annotated, Any, Literal
 
 import httpx
-from fastapi import Depends, FastAPI, Query, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi import Path as PathParam
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, JSONResponse
@@ -19,6 +19,7 @@ from bagpipe.api import schemas
 from bagpipe.api.auth import add_auth
 from bagpipe.api.drive import add_drive
 from bagpipe.api.web import DEFAULT_WEB_DIR, add_web
+from bagpipe.extraction.ingest import IngestError
 from bagpipe.extraction.split import crop_rect
 from bagpipe.extraction.types import Box
 from bagpipe.library import search as library_search
@@ -37,6 +38,7 @@ from bagpipe.library.models import (
 from bagpipe.storage.base import AuthLapsed, Missing, Storage, StorageError
 from bagpipe.storage.cache import Cache, default_cache
 from bagpipe.storage.connection import Connector
+from bagpipe.storage.rebuild import SourceGone, rebuild
 
 LOCAL_HOSTS = ("localhost", "127.0.0.1")
 Problem = Literal["missing", "reconnect", "offline"]
@@ -106,7 +108,8 @@ def create_app(
     add_auth(app, engine, user_id, required=require_passcode)
     http = config_http or httpx.Client(timeout=30)
     add_drive(app, engine, user_id, http)
-    files = Files(storage or Connector(http, user_id), cache or default_cache())
+    connect = storage or Connector(http, user_id)
+    files = Files(connect, cache or default_cache())
     # Refusing other host names stops web pages reaching this API by DNS rebinding.
     # Added last so that it runs first.
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=[h.lower() for h in hosts])
@@ -247,12 +250,31 @@ def create_app(
     @app.get("/api/tunes/{tune_id}/pdf")
     def pdf(session: Db, tune_id: Id) -> FileResponse:
         found = own_tune(session, user_id, tune_id)
+        try:
+            path = files.tune_pdf(session, found)
+        except Missing:
+            if not found.pdf_file_id:
+                raise
+            # A lost PDF is remade from the pages, which costs nothing.
+            try:
+                rebuild(session, user_id, tune_id, connect(session))
+            except (SourceGone, IngestError) as error:
+                raise Missing(str(error)) from error
+            path = files.tune_pdf(session, found)
         return served(
-            files.tune_pdf(session, found),
+            path,
             media_type="application/pdf",
             filename=f"{found.title}.pdf",
             content_disposition_type="inline",
         )
+
+    @app.post("/api/tunes/{tune_id}/rebuild")
+    def remake(session: Db, tune_id: Id) -> schemas.TuneDetail:
+        try:
+            rebuild(session, user_id, tune_id, connect(session))
+        except (SourceGone, IngestError) as error:
+            raise HTTPException(409, str(error)) from error
+        return detail(session, tune_id)
 
     @app.get("/api/pages/{page_id}/image")
     def page_image(session: Db, page_id: Id) -> FileResponse:

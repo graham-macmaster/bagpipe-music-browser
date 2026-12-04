@@ -54,6 +54,12 @@ def _crop(image_path: Path, box: Box) -> Image.Image:
         return image.crop(crop_rect(image, box)).convert("RGB")
 
 
+def tune_pdf(pieces: list[tuple[Path, Box]], target: Path) -> None:
+    """One PDF page for each piece of a page image, in order."""
+    first, *rest = [_crop(image, box) for image, box in pieces]
+    first.save(target, save_all=True, append_images=rest, resolution=DPI)
+
+
 def _folder(tune: Tune, index: Index) -> Path:
     if tune.attribution is Attribution.LOOSE:
         return Path("Loose Sheets")
@@ -95,8 +101,7 @@ def write_outputs(index: Index, out_dir: Path) -> Index:
         relative = _folder(tune, index) / "tunes" / f"{tune.id} - {safe_name(tune.title)}.pdf"
         target = out_dir / relative
         target.parent.mkdir(parents=True, exist_ok=True)
-        first, *rest = [_crop(images[s.page_seq], s.box) for s in tune.segments]
-        first.save(target, save_all=True, append_images=rest, resolution=DPI)
+        tune_pdf([(images[s.page_seq], s.box) for s in tune.segments], target)
         tunes.append(tune.model_copy(update={"file": relative.as_posix()}))
     result = index.model_copy(update={"tunes": tunes})
     out_dir.mkdir(parents=True, exist_ok=True)
