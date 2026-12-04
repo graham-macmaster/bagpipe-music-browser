@@ -1,17 +1,19 @@
 """HTTP API and web app. Open beyond this computer only with a passcode."""
 
-from collections.abc import Iterator, Sequence
+import mimetypes
+from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 import httpx
-from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
+from fastapi import Depends, FastAPI, Query, Request, Response
 from fastapi import Path as PathParam
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from PIL import Image
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
+from starlette.background import BackgroundTask
 
 from bagpipe.api import schemas
 from bagpipe.api.auth import add_auth
@@ -22,44 +24,69 @@ from bagpipe.extraction.types import Box
 from bagpipe.library import search as library_search
 from bagpipe.library.db import local_user
 from bagpipe.library.edit import update_tune
+from bagpipe.library.files import Files
 from bagpipe.library.identity import dismiss_suggestion, own_tune, set_identity
 from bagpipe.library.models import (
     Book,
     IdentitySuggestion,
     Page,
-    Segment,
+    SourceFile,
     Tune,
     TuneIdentity,
 )
-from bagpipe.storage.layout import local_file
+from bagpipe.storage.base import AuthLapsed, Missing, Storage, StorageError
+from bagpipe.storage.cache import Cache, default_cache
+from bagpipe.storage.connection import Connector
 
 LOCAL_HOSTS = ("localhost", "127.0.0.1")
+Problem = Literal["missing", "reconnect", "offline"]
 Id = Annotated[int, PathParam(ge=1, le=schemas.MAX_ID)]
 
 
-def _served(root: str, relative: str | None, **headers: Any) -> FileResponse:
-    path = local_file(root, relative)
-    if path is None:
-        raise HTTPException(404, "file is no longer available")
-    return FileResponse(path, headers={"Cache-Control": "private"}, **headers)
+def _problem(error: StorageError) -> Problem:
+    if isinstance(error, Missing):
+        return "missing"
+    return "reconnect" if isinstance(error, AuthLapsed) else "offline"
 
 
-def _segment(segment: Segment) -> schemas.SegmentOut:
-    box = (segment.x0, segment.y0, segment.x1, segment.y1)
-    path = local_file(segment.page.parent.root_path, segment.page.image_path)
-    crop: tuple[float, float, float, float] | None = None
-    size: tuple[int, int] | None = None
-    if path:
-        try:
-            with Image.open(path) as image:
-                width, height = size = image.size
-                left, top, right, bottom = crop_rect(
-                    image, Box(x0=box[0], y0=box[1], x1=box[2], y1=box[3])
-                )
-            crop = (left / width, top / height, right / width, bottom / height)
-        except (OSError, ValueError):
-            size = None
-    return schemas.SegmentOut(page_id=segment.page_id, box=box, crop=crop, size=size)
+def _segments(
+    session: Session, files: Files, tune: Tune
+) -> tuple[list[schemas.SegmentOut], Problem | None]:
+    segments: list[schemas.SegmentOut] = []
+    problem: Problem | None = None
+    for segment in tune.segments:
+        box = (segment.x0, segment.y0, segment.x1, segment.y1)
+        crop: tuple[float, float, float, float] | None = None
+        size: tuple[int, int] | None = None
+        # Once storage is out of reach, do not wait on it again for every page.
+        if problem in (None, "missing"):
+            try:
+                path = files.page_image(session, segment.page)
+                try:
+                    with Image.open(path) as image:
+                        width, height = size = image.size
+                        left, top, right, bottom = crop_rect(
+                            image, Box(x0=box[0], y0=box[1], x1=box[2], y1=box[3])
+                        )
+                    crop = (left / width, top / height, right / width, bottom / height)
+                except (OSError, ValueError):
+                    size, problem = None, "missing"
+                finally:
+                    files.done(path)
+            except StorageError as error:
+                problem = _problem(error)
+        segments.append(schemas.SegmentOut(page_id=segment.page_id, box=box, crop=crop, size=size))
+    return segments, problem
+
+
+def _rebuildable(session: Session, user_id: int, tune: Tune) -> bool:
+    wanted = {s.page.source_sha256 for s in tune.segments}
+    held = session.scalars(
+        select(SourceFile.sha256).where(
+            SourceFile.user_id == user_id, SourceFile.sha256.in_(wanted)
+        )
+    )
+    return bool(wanted) and wanted == set(held)
 
 
 def create_app(
@@ -69,13 +96,17 @@ def create_app(
     hosts: Sequence[str] = LOCAL_HOSTS,
     web_dir: Path = DEFAULT_WEB_DIR,
     config_http: httpx.Client | None = None,
+    storage: Callable[[Session], Storage] | None = None,
+    cache: Cache | None = None,
 ) -> FastAPI:
     with Session(engine) as session, session.begin():
         user_id = local_user(session)
 
     app = FastAPI(title="Bagpipe Music Browser")
     add_auth(app, engine, user_id, required=require_passcode)
-    add_drive(app, engine, user_id, config_http or httpx.Client(timeout=30))
+    http = config_http or httpx.Client(timeout=30)
+    add_drive(app, engine, user_id, http)
+    files = Files(storage or Connector(http, user_id), cache or default_cache())
     # Refusing other host names stops web pages reaching this API by DNS rebinding.
     # Added last so that it runs first.
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=[h.lower() for h in hosts])
@@ -87,6 +118,13 @@ def create_app(
     @app.exception_handler(ValueError)
     def invalid(request: Request, error: ValueError) -> JSONResponse:
         return JSONResponse({"detail": str(error)}, status_code=422)
+
+    @app.exception_handler(StorageError)
+    def unavailable(request: Request, error: StorageError) -> JSONResponse:
+        # Not 401, which means that the passcode is needed.
+        reason = _problem(error)
+        status = 404 if reason == "missing" else 503
+        return JSONResponse({"detail": str(error), "reason": reason}, status_code=status)
 
     def database() -> Iterator[Session]:
         with Session(engine) as session:
@@ -102,9 +140,12 @@ def create_app(
             .where(IdentitySuggestion.tune_id == tune.id, ~IdentitySuggestion.dismissed)
             .order_by(IdentitySuggestion.score.desc(), IdentitySuggestion.id)
         )
+        segments, problem = _segments(session, files, tune)
         return schemas.TuneDetail(
             **schemas.Setting.of(tune).model_dump(),
-            segments=[_segment(s) for s in tune.segments],
+            segments=segments,
+            problem=problem,
+            rebuildable=_rebuildable(session, user_id, tune),
             settings=[
                 schemas.Setting.of(t)
                 for t in session.scalars(
@@ -113,7 +154,7 @@ def create_app(
                     .order_by(Tune.id)
                 )
             ],
-            pdf_available=local_file(tune.parent.root_path, tune.file_path) is not None,
+            pdf_available=files.has_pdf(tune),
             suggestions=[
                 schemas.Suggestion(
                     id=s.id,
@@ -195,12 +236,19 @@ def create_app(
         session.commit()
         return Response(status_code=204)
 
+    def served(path: Path, **headers: Any) -> FileResponse:
+        return FileResponse(
+            path,
+            headers={"Cache-Control": "private"},
+            background=BackgroundTask(files.done, path),
+            **headers,
+        )
+
     @app.get("/api/tunes/{tune_id}/pdf")
     def pdf(session: Db, tune_id: Id) -> FileResponse:
         found = own_tune(session, user_id, tune_id)
-        return _served(
-            found.parent.root_path,
-            found.file_path,
+        return served(
+            files.tune_pdf(session, found),
             media_type="application/pdf",
             filename=f"{found.title}.pdf",
             content_disposition_type="inline",
@@ -211,7 +259,9 @@ def create_app(
         page = session.get(Page, page_id)
         if page is None or page.user_id != user_id:
             raise LookupError(f"no page {page_id}")
-        return _served(page.parent.root_path, page.image_path)
+        # Cached copies are named without a suffix, so say what the file is.
+        media_type = mimetypes.guess_type(page.image_path)[0] or "image/jpeg"
+        return served(files.page_image(session, page), media_type=media_type)
 
     add_web(app, web_dir)
     return app

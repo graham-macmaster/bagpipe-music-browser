@@ -123,6 +123,9 @@ class TuneDetail(Setting):
     suggestions: list[Suggestion]
     settings: list[Setting]  # every setting of this tune, this one included
     pdf_available: bool
+    # Why the sheet music cannot be shown, if it cannot.
+    problem: Literal["missing", "reconnect", "offline"] | None
+    rebuildable: bool  # a copy of the source file is in storage
 
 
 class BookOut(BaseModel):

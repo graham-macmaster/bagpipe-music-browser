@@ -1,5 +1,7 @@
 """The user's connected storage, ready to use."""
 
+import threading
+
 import httpx
 from sqlalchemy.orm import Session
 
@@ -33,3 +35,22 @@ def connected_storage(
 ) -> GoogleDrive:
     http = http or httpx.Client(timeout=60)
     return GoogleDrive(http, connected_tokens(session, user_id, http))
+
+
+class Connector:
+    """One provider per sign-in, so that access tokens are reused between requests."""
+
+    def __init__(self, http: httpx.Client, user_id: int) -> None:
+        self._http, self._user = http, user_id
+        self._lock = threading.Lock()
+        self._made: tuple[bytes, GoogleDrive] | None = None
+
+    def __call__(self, session: Session) -> GoogleDrive:
+        row = session.get(StorageConnection, self._user)
+        with self._lock:
+            if row and self._made and self._made[0] == row.refresh_token:
+                return self._made[1]
+            storage = connected_storage(session, self._user, self._http)
+            assert row  # or connected_storage would have refused
+            self._made = (row.refresh_token, storage)
+            return storage
