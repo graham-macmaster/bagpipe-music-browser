@@ -13,6 +13,7 @@ dependencies = [
     "opencv-python-headless",
     "pillow",
     "pillow-heif",
+    "procrastinate>=3.12.0",
     "psycopg[binary]>=3.3.9",
     "pydantic>=2",
     "pypdfium2",

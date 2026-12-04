@@ -19,6 +19,8 @@ class Context:
     user_id: int
     storage: Callable[[Session], Storage]
     reader: Reader
+    # Told after each step, so that what was paid for gets backed up.
+    changed: Callable[[], None] = lambda: None
 
 
 def run_of(session: Session, job_id: int) -> Run:

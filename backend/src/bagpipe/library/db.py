@@ -3,6 +3,7 @@
 import os
 from pathlib import Path
 
+import procrastinate.contrib.alembic
 from alembic import command
 from alembic.config import Config
 from sqlalchemy import Engine, create_engine, select
@@ -33,8 +34,18 @@ def local_user(session: Session) -> int:
     return user.id
 
 
-def migrate(url: str) -> None:
+def alembic_config(url: str) -> Config:
+    """Our revisions, and the job queue's own."""
     config = Config()
     config.set_main_option("script_location", str(_MIGRATIONS))
+    config.set_main_option("path_separator", "os")
+    queue = Path(procrastinate.contrib.alembic.__file__).parent / "versions"
+    config.set_main_option(
+        "version_locations", os.pathsep.join([str(_MIGRATIONS / "versions"), str(queue)])
+    )
     config.attributes["url"] = url
-    command.upgrade(config, "head")
+    return config
+
+
+def migrate(url: str) -> None:
+    command.upgrade(alembic_config(url), "heads")

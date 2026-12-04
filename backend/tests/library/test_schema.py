@@ -7,7 +7,13 @@ from bagpipe.library.models import Base
 
 def test_migration_matches_models(engine: Engine) -> None:
     with engine.connect() as connection:
-        context = MigrationContext.configure(connection)
+        context = MigrationContext.configure(
+            connection,
+            # The job queue looks after its own tables.
+            opts={
+                "include_name": lambda name, kind, _: not (name or "").startswith("procrastinate_")
+            },
+        )
         assert compare_metadata(context, Base.metadata) == []
 
 

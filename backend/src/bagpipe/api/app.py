@@ -22,8 +22,11 @@ from bagpipe.api.auth import add_auth
 from bagpipe.api.drive import add_drive
 from bagpipe.api.web import DEFAULT_WEB_DIR, add_web
 from bagpipe.extraction.ingest import IngestError
+from bagpipe.extraction.reader import Reader
 from bagpipe.extraction.split import crop_rect
 from bagpipe.extraction.types import Box
+from bagpipe.jobs.queue import Queue
+from bagpipe.jobs.state import Context
 from bagpipe.library import search as library_search
 from bagpipe.library.db import local_user
 from bagpipe.library.edit import update_tune
@@ -103,14 +106,21 @@ def create_app(
     config_http: httpx.Client | None = None,
     storage: Callable[[Session], Storage] | None = None,
     cache: Cache | None = None,
+    reader: Reader | None = None,
 ) -> FastAPI:
     with Session(engine) as session, session.begin():
         user_id = local_user(session)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        yield
-        await run_in_threadpool(auto.close)
+        if queue:
+            await queue.start()
+        try:
+            yield
+        finally:
+            if queue:
+                await queue.close()
+            await run_in_threadpool(auto.close)
 
     app = FastAPI(title="Bagpipe Music Browser", lifespan=lifespan)
     add_auth(app, engine, user_id, required=require_passcode)
@@ -128,6 +138,12 @@ def create_app(
             save_backup(session, user_id, drive)
 
     auto = AutoBackup(back_up)
+    queue: Queue | None = None
+    if reader:
+        context = Context(lambda: Session(engine), user_id, connect, reader, auto.changed)
+        queue = Queue(engine.url.render_as_string(hide_password=False), context)
+        app.state.jobs = context
+    app.state.queue = queue
     # Refusing other host names stops web pages reaching this API by DNS rebinding.
     # Added last so that it runs first.
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=[h.lower() for h in hosts])

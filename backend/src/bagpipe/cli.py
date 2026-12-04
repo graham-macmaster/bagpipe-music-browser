@@ -21,6 +21,7 @@ from bagpipe.extraction.books import SourceHint
 from bagpipe.extraction.cost import estimate_cost
 from bagpipe.extraction.ingest import IngestError, count_pages
 from bagpipe.extraction.pipeline import Analyzer, BudgetExceeded, run_pipeline
+from bagpipe.extraction.reader import ClaudeReader
 from bagpipe.extraction.split import write_outputs
 from bagpipe.library.access import has_passcode, set_passcode
 from bagpipe.library.backup import restore
@@ -169,6 +170,11 @@ def _load(args: argparse.Namespace) -> int:
     return 0
 
 
+def _reader() -> ClaudeReader:
+    """Without credentials the app still serves; adding music says what is missing."""
+    return ClaudeReader(anthropic.Anthropic())
+
+
 def _serve(args: argparse.Namespace) -> int:
     url = database_url()
     try:
@@ -181,9 +187,9 @@ def _serve(args: argparse.Namespace) -> int:
                 engine.dispose()
                 return _fail("set a passcode first with `bagpipe passcode`")
             _, hosts = lan_hosts()
-            app = create_app(engine, require_passcode=True, hosts=hosts)
+            app = create_app(engine, require_passcode=True, hosts=hosts, reader=_reader())
         else:
-            app = create_app(engine)
+            app = create_app(engine, reader=_reader())
     except OperationalError:
         return _fail("cannot reach the database; is `docker compose up -d` running?")
     if args.lan:
