@@ -23,6 +23,11 @@ def usage_cost(model: str, input_tokens: int, output_tokens: int) -> float:
     return (input_tokens * input_price + output_tokens * output_price) / 1_000_000
 
 
+def escalation_cost() -> float:
+    """The expected cost of a second pass over one page."""
+    return usage_cost(ESCALATION_MODEL, _ESTIMATED_INPUT_TOKENS, _ESTIMATED_OUTPUT_TOKENS)
+
+
 def estimate_cost(page_count: int) -> float:
     first = usage_cost(FIRST_PASS_MODEL, _ESTIMATED_INPUT_TOKENS, _ESTIMATED_OUTPUT_TOKENS)
     again = usage_cost(ESCALATION_MODEL, _ESTIMATED_INPUT_TOKENS, _ESTIMATED_OUTPUT_TOKENS)

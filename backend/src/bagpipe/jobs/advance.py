@@ -6,12 +6,10 @@ to repeat, so a job survives the process dying anywhere.
 
 import logging
 import shutil
-from collections.abc import Callable
-from dataclasses import dataclass
 from pathlib import Path
 
 from pydantic import TypeAdapter
-from sqlalchemy import func, select, update
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from bagpipe.extraction.analyze import AnalysisError
@@ -19,71 +17,34 @@ from bagpipe.extraction.books import SourceHint
 from bagpipe.extraction.cost import estimate_cost
 from bagpipe.extraction.ingest import IngestError
 from bagpipe.extraction.pipeline import build_index, prepare
-from bagpipe.extraction.reader import Reader, Unavailable
+from bagpipe.extraction.reader import Unavailable
 from bagpipe.extraction.split import safe_name, write_outputs
 from bagpipe.extraction.types import Page, PageAnalysis
+from bagpipe.jobs import batch
+from bagpipe.jobs.state import (
+    ACTIVE,
+    Context,
+    finished,
+    move,
+    readings,
+    run_of,
+    spent,
+)
 from bagpipe.jobs.work import job_dir, staged
 from bagpipe.library import models
 from bagpipe.library.load import load_output
 from bagpipe.library.models import Job, Reading, Run, SourceFile
-from bagpipe.storage.base import AuthLapsed, Full, Missing, Storage, StorageError
+from bagpipe.storage.base import AuthLapsed, Full, Missing, StorageError
 from bagpipe.storage.hashes import md5_of, sha256_of
 from bagpipe.storage.layout import SOURCES, Folders
 from bagpipe.storage.push import push
 
-ACTIVE = ("waiting", "reading", "sending", "batch")
 _PAGES = TypeAdapter(list[Page])
 _log = logging.getLogger(__name__)
 
 
 class Failed(Exception):
     """The job cannot be done as it stands."""
-
-
-@dataclass(frozen=True)
-class Context:
-    sessions: Callable[[], Session]
-    user_id: int
-    storage: Callable[[Session], Storage]
-    reader: Reader
-
-
-def run_of(session: Session, job_id: int) -> Run:
-    return session.get_one(Run, session.get_one(Job, job_id).run_id)
-
-
-def spent(session: Session, run_id: int) -> float:
-    total = session.scalar(select(func.sum(Reading.cost_usd)).where(Reading.run_id == run_id))
-    return float(total or 0)
-
-
-def readings(session: Session, job: Job, version: str) -> dict[int, Reading]:
-    """What is held for the job's pages, by source page."""
-    found = session.scalars(
-        select(Reading).where(
-            Reading.user_id == job.user_id,
-            Reading.source_sha256 == job.source_sha256,
-            Reading.version == version,
-            Reading.source_page.in_(job.pages),
-        )
-    )
-    return {r.source_page: r for r in found}
-
-
-def finished(reading: Reading | None) -> bool:
-    return reading is not None and (reading.analysis is not None or reading.error is not None)
-
-
-def move(context: Context, job_id: int, froms: tuple[str, ...], **values: object) -> bool:
-    """Change a job's state, unless someone else has meanwhile (such as by stopping it)."""
-    with context.sessions() as session, session.begin():
-        changed = session.execute(
-            update(Job)
-            .where(Job.id == job_id, Job.user_id == context.user_id, Job.state.in_(froms))
-            .values(**values)
-            .returning(Job.id)
-        )
-        return changed.first() is not None
 
 
 def _source(context: Context, session: Session, job: Job) -> Path:
@@ -227,9 +188,14 @@ def _finish(context: Context, session: Session, job: Job, pages: list[Page]) -> 
 
 def _step(context: Context, session: Session, job: Job) -> float | None:
     source = _source(context, session, job)
-    _copy(context, session, job, source)
+    if job.state != "stopped":
+        _copy(context, session, job, source)
     pages = _prepare(job.id, source)
-    if _read_next(context, session, job, pages):
+    if session.get_one(Run, job.run_id).batch:
+        delay = batch.step(context, session, job, pages)
+        if delay is not None:
+            return delay
+    elif _read_next(context, session, job, pages):
         return 0
     _finish(context, session, job, pages)
     return None
@@ -237,14 +203,15 @@ def _step(context: Context, session: Session, job: Job) -> float | None:
 
 def advance(context: Context, job_id: int) -> float | None:
     """Do one step. Returns the seconds until the next, or None if there is none."""
-    if not move(context, job_id, ("waiting", "reading"), state="reading"):
+    move(context, job_id, ("waiting",), state="reading")
+    if not _wants_a_step(context, job_id):
         return None
     reason: str
     state = "paused"
     try:
         with context.sessions() as session:
             delay = _step(context, session, session.get_one(Job, job_id))
-        return delay if _state(context, job_id) in ACTIVE else None
+        return delay if _wants_a_step(context, job_id) else None
     except AuthLapsed:
         reason = "reconnect"
     except Full:
@@ -262,9 +229,11 @@ def advance(context: Context, job_id: int) -> float | None:
     return None
 
 
-def _state(context: Context, job_id: int) -> str:
+def _wants_a_step(context: Context, job_id: int) -> bool:
+    """A stopped job is still looked at until its batch has been collected."""
     with context.sessions() as session:
-        return session.get_one(Job, job_id).state
+        job = session.get_one(Job, job_id)
+        return job.state in ACTIVE or (job.state == "stopped" and job.batch_id is not None)
 
 
 def failed_pages(context: Context, job_id: int) -> list[int]:
@@ -274,7 +243,15 @@ def failed_pages(context: Context, job_id: int) -> list[int]:
 
 
 def stop(context: Context, job_id: int) -> None:
-    move(context, job_id, (*ACTIVE, "paused"), state="stopped", reason=None)
+    if not move(context, job_id, (*ACTIVE, "paused"), state="stopped", reason=None):
+        return
+    with context.sessions() as session:
+        batch_id = session.get_one(Job, job_id).batch_id
+    if batch_id:
+        try:
+            context.reader.cancel(batch_id)
+        except Unavailable as error:
+            _log.warning("could not cancel the batch of job %s: %s", job_id, error)
 
 
 def resume(context: Context, job_id: int, limit_usd: float | None) -> None:

@@ -11,7 +11,8 @@ from sqlalchemy.orm import Session
 
 from bagpipe.extraction.analyze import AnalysisError, Attempt
 from bagpipe.extraction.types import PageAnalysis, PageKind
-from bagpipe.jobs.advance import Context, advance
+from bagpipe.jobs.advance import advance
+from bagpipe.jobs.state import Context
 from bagpipe.library.db import local_user, make_engine, migrate
 from bagpipe.library.models import Job, Page, Reading, Run, SourceFile, Tune
 from bagpipe.storage.fake import FakeStorage
