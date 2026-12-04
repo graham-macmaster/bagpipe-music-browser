@@ -10,6 +10,7 @@ const picker = (id: string) => `
     DocsViewMode: { LIST: "list" },
     DocsView: function () {
       this.setMimeTypes = this.setIncludeFolders = this.setParent = this.setMode = () => this;
+      this.setOwnedByMe = this.setEnableDrives = () => this;
     },
     PickerBuilder: function () {
       const self = {

@@ -14,6 +14,8 @@ interface DocsView {
   setIncludeFolders(included: boolean): DocsView;
   setParent(id: string): DocsView;
   setMode(mode: string): DocsView;
+  setOwnedByMe(mine: boolean): DocsView;
+  setEnableDrives(enabled: boolean): DocsView;
 }
 
 interface Builder {
@@ -35,7 +37,7 @@ declare global {
         PickerBuilder: new () => Builder;
         DocsView: new () => DocsView;
         DocsViewMode: { LIST: string };
-        Feature: { MULTISELECT_ENABLED: string };
+        Feature: { MULTISELECT_ENABLED: string; SUPPORT_DRIVES: string };
       };
     };
   }
@@ -62,9 +64,10 @@ export async function pickFiles(settings: PickerSettings): Promise<string[]> {
   const api = window.google!.picker;
   // A list, since the app may not see thumbnails of files not yet picked.
   const files = () => new api.DocsView().setMimeTypes(TYPES).setMode(api.DocsViewMode.LIST);
+  const folders = () => files().setIncludeFolders(true);
   return new Promise((resolve) => {
     new api.PickerBuilder()
-      // My Drive, folder by folder; then everything at once, shared files too.
+      // My Drive, what others share, shared drives, then everything at once.
       .addView(
         new api.DocsView()
           .setMimeTypes(TYPES)
@@ -72,7 +75,10 @@ export async function pickFiles(settings: PickerSettings): Promise<string[]> {
           .setParent("root")
           .setMode(api.DocsViewMode.LIST),
       )
+      .addView(folders().setOwnedByMe(false))
+      .addView(folders().setEnableDrives(true))
       .addView(files())
+      .enableFeature(api.Feature.SUPPORT_DRIVES)
       .enableFeature(api.Feature.MULTISELECT_ENABLED)
       .setOAuthToken(settings.token)
       .setDeveloperKey(settings.api_key)

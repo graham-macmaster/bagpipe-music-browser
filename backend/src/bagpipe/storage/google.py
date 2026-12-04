@@ -29,6 +29,8 @@ _FOLDER = "application/vnd.google-apps.folder"
 _FIELDS = "id,name,md5Checksum,modifiedTime,trashed"
 _CHUNK = 1 << 20
 _BUSY = ("rateLimitExceeded", "userRateLimitExceeded")
+# Without this, Drive denies that a picked file in a shared drive exists.
+_SHARED = {"supportsAllDrives": "true"}
 
 
 def _url(file_id: str) -> str:
@@ -177,7 +179,7 @@ class GoogleDrive:
         self._send("PATCH", _url(file_id), json={"trashed": True})
 
     def info(self, file_id: str) -> Info:
-        found = _json(self._send("GET", _url(file_id), params={"fields": _FIELDS}))
+        found = _json(self._send("GET", _url(file_id), params={"fields": _FIELDS, **_SHARED}))
         if found.get("trashed"):
             raise Missing(f"{found.get('name')} is in the Google Drive trash")
         return _info(found)
@@ -191,7 +193,10 @@ class GoogleDrive:
             with (
                 _network(),
                 self._http.stream(
-                    "GET", _url(file_id), params={"alt": "media"}, headers=self._headers()
+                    "GET",
+                    _url(file_id),
+                    params={"alt": "media", **_SHARED},
+                    headers=self._headers(),
                 ) as response,
             ):
                 _check(response)

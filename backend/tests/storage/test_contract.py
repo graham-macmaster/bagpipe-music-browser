@@ -316,3 +316,20 @@ def test_fake_can_be_made_to_fail(tmp_path: Path) -> None:
     fake.fail_with = Full("no room")
     with pytest.raises(Full):
         fake.create_folder("x", None)
+
+
+def test_a_file_in_a_shared_drive_can_be_fetched(tmp_path: Path) -> None:
+    emulator = Emulator()
+    storage = google(emulator)
+    file_id = emulator.add({"name": "band.pdf"}, b"tunes")
+
+    def shared(request: httpx.Request) -> httpx.Response:
+        # Drive says there is no such file to a client that does not ask for shared drives.
+        asks = request.url.params.get("supportsAllDrives") == "true"
+        if request.url.path.endswith(file_id) and not asks:
+            return httpx.Response(404)
+        return emulator(request)
+
+    storage._http = httpx.Client(transport=httpx.MockTransport(shared))
+    storage.download(file_id, tmp_path / "band.pdf")
+    assert (tmp_path / "band.pdf").read_bytes() == b"tunes"
