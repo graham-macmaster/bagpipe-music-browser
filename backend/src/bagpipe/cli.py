@@ -27,8 +27,9 @@ from bagpipe.library.models import StorageConnection
 from bagpipe.storage.base import StorageError
 from bagpipe.storage.check import check_reading, serve_picker
 from bagpipe.storage.config import ConfigError, google_client
-from bagpipe.storage.connection import connected_tokens
+from bagpipe.storage.connection import connected_storage, connected_tokens
 from bagpipe.storage.google import GoogleDrive
+from bagpipe.storage.push import push
 
 _NO_CREDENTIALS = "Could not resolve authentication method"
 
@@ -70,6 +71,14 @@ def _parser() -> argparse.ArgumentParser:
     check = actions.add_parser("check", help="check that Drive behaves as Bagpipe assumes")
     check.add_argument("--picker", action="store_true", help="check the file picker instead")
     check.add_argument("--port", type=int, default=8000, help="port for the picker page")
+    upload = actions.add_parser("push", help="copy the library's files into Drive")
+    upload.add_argument(
+        "--sources",
+        nargs="+",
+        type=Path,
+        default=[],
+        help="folders or files holding the original scans",
+    )
     return parser
 
 
@@ -216,6 +225,24 @@ def _drive_check(args: argparse.Namespace, session: Session, user: int) -> int:
     return 0 if passed else 3
 
 
+def _drive_push(args: argparse.Namespace, session: Session, user: int) -> int:
+    for path in args.sources:
+        if not path.exists():
+            return _fail(f"{path}: no such file or folder")
+    storage = connected_storage(session, user)
+    engine = session.get_bind()
+    report = push(lambda: Session(engine), user, storage, args.sources)
+    for name in report.missing_sources:
+        print(f"Original not found: {name}")
+    for name in report.failed:
+        print(f"File no longer on this computer, not uploaded: {name}")
+    print(
+        f"{report.uploaded} uploaded, {report.unchanged} already there, "
+        f"{len(report.missing_sources) + len(report.failed)} missing"
+    )
+    return 3 if report.missing_sources or report.failed else 0
+
+
 def _drive(args: argparse.Namespace) -> int:
     url = database_url()
     try:
@@ -225,7 +252,8 @@ def _drive(args: argparse.Namespace) -> int:
             with Session(engine) as session:
                 user = local_user(session)
                 session.commit()
-                return _drive_check(args, session, user)
+                run = _drive_push if args.action == "push" else _drive_check
+                return run(args, session, user)
         finally:
             engine.dispose()
     except (StorageError, ConfigError) as error:

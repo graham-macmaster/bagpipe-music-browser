@@ -31,22 +31,14 @@ from bagpipe.library.models import (
     Tune,
     TuneIdentity,
 )
+from bagpipe.storage.layout import local_file
 
 LOCAL_HOSTS = ("localhost", "127.0.0.1")
 Id = Annotated[int, PathParam(ge=1, le=schemas.MAX_ID)]
 
 
-def _within(root: str, relative: str | None) -> Path | None:
-    """A file that is really there, inside an import folder and never outside it."""
-    if not relative:
-        return None
-    folder = Path(root).resolve()
-    path = (folder / relative).resolve()
-    return path if path.is_relative_to(folder) and path.is_file() else None
-
-
 def _served(root: str, relative: str | None, **headers: Any) -> FileResponse:
-    path = _within(root, relative)
+    path = local_file(root, relative)
     if path is None:
         raise HTTPException(404, "file is no longer available")
     return FileResponse(path, headers={"Cache-Control": "private"}, **headers)
@@ -54,7 +46,7 @@ def _served(root: str, relative: str | None, **headers: Any) -> FileResponse:
 
 def _segment(segment: Segment) -> schemas.SegmentOut:
     box = (segment.x0, segment.y0, segment.x1, segment.y1)
-    path = _within(segment.page.parent.root_path, segment.page.image_path)
+    path = local_file(segment.page.parent.root_path, segment.page.image_path)
     crop: tuple[float, float, float, float] | None = None
     size: tuple[int, int] | None = None
     if path:
@@ -121,7 +113,7 @@ def create_app(
                     .order_by(Tune.id)
                 )
             ],
-            pdf_available=_within(tune.parent.root_path, tune.file_path) is not None,
+            pdf_available=local_file(tune.parent.root_path, tune.file_path) is not None,
             suggestions=[
                 schemas.Suggestion(
                     id=s.id,

@@ -16,6 +16,7 @@ from bagpipe.extraction.books import is_partial
 from bagpipe.library.identity import link_tune, nameless
 from bagpipe.library.matching import search_text, title_key
 from bagpipe.library.models import Book, Import, Page, Segment, Tune, TuneIdentity
+from bagpipe.storage.hashes import md5_of
 
 _READ_FIELDS = ("title", "alt_titles", "composer", "arranger", "tune_type", "time_signature")
 _MIN_OVERLAP = 0.5
@@ -62,6 +63,13 @@ def _read(root: Path) -> tuple[types.Index, dict[int, str]]:
             raise LoadError(f"{root}: tune {tune.id} refers to a page that is not listed")
         _inside(root, tune.file)
     return index, images
+
+
+def _check_stored(root: Path, relative: str, md5: str | None) -> str | None:
+    """The hash of the storage copy, or None if this local file now differs from it."""
+    if md5 and md5_of(root / relative) != md5:
+        return None
+    return md5
 
 
 def _overlap(box: types.Box, segment: Segment) -> float:
@@ -169,6 +177,7 @@ def _pages(
         page.source_name = source.source_name
         page.seq = source.seq
         page.image_path = images[source.seq]
+        page.image_md5 = _check_stored(Path(record.root_path), page.image_path, page.image_md5)
         page.error = result.error
         if result.analysis:
             page.kind = result.analysis.kind.value
@@ -282,6 +291,7 @@ def load_output(
             report.added += 1
         tune.parent = record
         _apply(tune, new, pages, books)
+        tune.pdf_md5 = _check_stored(root, new.file or "", tune.pdf_md5)
         if tune.identity_locked:
             session.flush()
         else:
