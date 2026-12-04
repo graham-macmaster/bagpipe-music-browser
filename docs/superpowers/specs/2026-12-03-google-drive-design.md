@@ -156,9 +156,12 @@ large job, default spending limit, screen layout.
 
 ## To prove early (not confirmed from Google's documentation)
 
-- A `drive.file` app can still read a picked or created file after the user renames
-  or moves it.
-- The picker works from `http://localhost` with `drive.file`.
-- With the project published "In production" and only `drive.file`, the sign-in
-  does not expire weekly and no Google review is needed. If it does expire, the
-  reconnect path above covers it, but the user should be told before relying on it.
+Checked against real Google Drive on 2026-12-03:
+
+- **Confirmed:** a `drive.file` app can still read a file it created after the user
+  renames and moves it. (Not separately checked for a file the user picked.)
+- **Confirmed:** the picker works from `http://localhost` with `drive.file`, and the
+  picked file can be read.
+- **Not checked:** whether a published ("In production") project keeps its sign-in.
+  The project is staying in "Testing" for now, so sign-in expires every 7 days and
+  the reconnect path covers it. Publishing needs a home page and privacy policy.
