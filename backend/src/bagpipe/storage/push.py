@@ -4,7 +4,7 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from sqlalchemy import select
+from sqlalchemy import select, true
 from sqlalchemy.orm import Session
 
 from bagpipe.extraction.ingest import SUPPORTED_SUFFIXES
@@ -49,13 +49,17 @@ def _sources(
     folders: Folders,
     paths: list[Path],
     report: PushReport,
+    import_id: int | None,
 ) -> None:
     """Pages do not record where their source file was, so it is found by content."""
     wanted = {
         sha: name
         for sha, name in session.execute(
             select(Page.source_sha256, Page.source_name)
-            .where(Page.user_id == user_id)
+            .where(
+                Page.user_id == user_id,
+                true() if import_id is None else Page.import_id == import_id,
+            )
             .order_by(Page.id)
         )
     }
@@ -97,14 +101,23 @@ def push(
     user_id: int,
     storage: Storage,
     sources: list[Path],
+    *,
+    import_id: int | None = None,
 ) -> PushReport:
-    """Upload what storage lacks. Commits file by file, so a rerun resumes."""
+    """Upload what storage lacks, of one import or all. Commits file by file, so a rerun resumes."""
     report = PushReport()
     with session_factory() as session:
         folders = Folders(session, user_id, storage)
-        _sources(session, user_id, storage, folders, sources, report)
+        _sources(session, user_id, storage, folders, sources, report, import_id)
 
-        pages = session.scalars(select(Page).where(Page.user_id == user_id).order_by(Page.id))
+        pages = session.scalars(
+            select(Page)
+            .where(
+                Page.user_id == user_id,
+                true() if import_id is None else Page.import_id == import_id,
+            )
+            .order_by(Page.id)
+        )
         for page in list(pages):
             path = local_file(page.parent.root_path, page.image_path)
             if path is None:
@@ -129,7 +142,14 @@ def push(
             session.commit()
             report.uploaded += 1
 
-        tunes = session.scalars(select(Tune).where(Tune.user_id == user_id).order_by(Tune.id))
+        tunes = session.scalars(
+            select(Tune)
+            .where(
+                Tune.user_id == user_id,
+                true() if import_id is None else Tune.import_id == import_id,
+            )
+            .order_by(Tune.id)
+        )
         for tune in list(tunes):
             path = local_file(tune.parent.root_path, tune.file_path)
             if path is None:

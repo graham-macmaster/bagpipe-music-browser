@@ -16,6 +16,7 @@ def private_config(
     """No test may see this machine's Drive settings or key."""
     monkeypatch.setenv("BAGPIPE_CONFIG_DIR", str(tmp_path_factory.mktemp("config")))
     monkeypatch.setenv("BAGPIPE_CACHE_DIR", str(tmp_path_factory.mktemp("cache")))
+    monkeypatch.setenv("BAGPIPE_WORK_DIR", str(tmp_path_factory.mktemp("work") / "w"))
 
 
 @pytest.fixture
