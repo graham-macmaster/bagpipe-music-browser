@@ -384,3 +384,38 @@ button:disabled {
 .stand-controls[data-visible="false"] > * {
   pointer-events: none;
 }
+
+.drive {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.drive p {
+  margin: 0;
+}
+.drive [role="alert"],
+.problem [role="alert"] {
+  width: 100%;
+}
+.problem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  padding: 0 0.75rem 0.75rem;
+}
+.problem p {
+  margin: 0;
+}
+/* Something to act on stays in sight; "connected" waits at the end of the list. */
+.drive[data-pinned="true"] {
+  position: sticky;
+  bottom: 0;
+  background: var(--bg);
+  border-top: 1px solid var(--line);
+}

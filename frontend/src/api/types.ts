@@ -42,6 +42,14 @@ export interface TuneDetail extends Setting {
   segments: Segment[];
   settings: Setting[];
   pdf_available: boolean;
+  problem: "missing" | "reconnect" | "offline" | null;
+  rebuildable: boolean;
+}
+
+export interface DriveState {
+  configured: boolean;
+  connected: boolean;
+  can_manage: boolean;
 }
 
 export interface BookOut {

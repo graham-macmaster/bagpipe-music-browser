@@ -89,6 +89,29 @@ creates and files you pick. The stored sign-in is encrypted with
     uv run bagpipe drive check            # a renamed, moved file is still readable
     uv run bagpipe drive check --picker   # the file picker works (stop `serve` first)
 
+### Move your library into Drive
+
+    uv run bagpipe drive push --sources ~/Scans ~/Photos
+
+This uploads page images, tune PDFs and copies of your original scans to a
+`Bagpipe Music Browser` folder. Nothing is read again, so it costs nothing, and
+your edits are kept. The library records file names, not locations, so name the
+folders holding your originals; they are matched by content. Run it again after
+loading more, or if it was interrupted: only what is missing is uploaded. You may
+rename or move the app's folders in Drive.
+
+- Pages you view are **cached** on this computer (`~/Library/Caches/bagpipe`, up to
+  2 GB), so they show without a connection. `BAGPIPE_CACHE_MB=0` turns this off;
+  `BAGPIPE_CACHE_DIR` moves it.
+- A page missing from Drive can be **rebuilt** in the app from the copy of its
+  source. A missing tune PDF is remade when you open it.
+- The library's details (not the music, passcode or Drive sign-in) are **backed
+  up** to Drive about a minute after you change something, and after `load` and
+  `push`. The newest ten are kept. `uv run bagpipe drive backup` saves one now.
+- **Restore** into an empty library (on a new computer, connect Drive first):
+  `uv run bagpipe restore`. Do this before adding any music.
+- **Disconnect** in the app forgets the sign-in and leaves Drive as it is.
+
 ## Tablets and phones
 
     uv run bagpipe passcode           # at least 6 characters

@@ -4,7 +4,7 @@ import type { Rect, Segment } from "../api/types";
 
 export const MISSING =
   "The sheet music for this page cannot be found. If you moved the output folder, " +
-  "run bagpipe load on its new location.";
+  "run bagpipe load on its new location. If it was in Google Drive, add the file again.";
 
 const percent = (fraction: number) => `${fraction * 100}%`;
 
@@ -73,18 +73,22 @@ export function Sheet(props: { segment: Segment; mode: Mode; label: string; fit?
 
 export type Mode = "tune" | "page";
 
-export function SheetView({ segments, mode }: { segments: Segment[]; mode: Mode }) {
+/** `explained`: the reason pages cannot be shown is already on screen. */
+export function SheetView(props: { segments: Segment[]; mode: Mode; explained?: boolean }) {
+  const { segments, mode, explained } = props;
   if (segments.length === 0) return <SheetMissing />;
   return (
     <div className="sheets">
-      {segments.map((segment, index) => (
+      {segments.map((segment, index) =>
+        explained && !segment.crop ? null : (
         <Sheet
           key={`${segment.page_id}-${index}`}
           segment={segment}
           mode={mode}
           label={`Sheet music, page ${index + 1} of ${segments.length}`}
         />
-      ))}
+        ),
+      )}
     </div>
   );
 }

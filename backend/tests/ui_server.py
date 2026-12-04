@@ -1,15 +1,21 @@
 """A throwaway library of made-up tunes, served for the browser tests.
 
-uv run python -m tests.ui_server --port 8765 [--passcode "open sesame"]
+uv run python -m tests.ui_server --port 8765 [--passcode "open sesame"] [--drive]
+
+With --drive the files are in a stand-in for Google Drive, and the pages of three
+exercises have been put in its trash.
 """
 
 import argparse
+import hashlib
+import os
+import shutil
 import tempfile
 from pathlib import Path
 
 import uvicorn
 from PIL import Image, ImageDraw
-from sqlalchemy import create_engine, make_url, text
+from sqlalchemy import Engine, create_engine, make_url, select, text
 from sqlalchemy.orm import Session
 
 from bagpipe.api.app import create_app
@@ -28,6 +34,10 @@ from bagpipe.extraction.types import (
 from bagpipe.library.access import set_passcode
 from bagpipe.library.db import database_url, local_user, make_engine, migrate
 from bagpipe.library.load import load_output
+from bagpipe.library.models import Page, StorageConnection
+from bagpipe.storage.fake import FakeStorage
+from bagpipe.storage.push import push
+from bagpipe.storage.vault import seal
 from tests.builders import page
 
 BOOK = "Example Collection"
@@ -51,7 +61,7 @@ def _draw(path: Path, headings: list[tuple[str, float]]) -> None:
     image.save(path, quality=90)
 
 
-def _library(folder: Path) -> Index:
+def _library(folder: Path, sources: Path) -> Index:
     # (title, page, top of box, type, book)
     entries: list[tuple[str, int, float, TuneType, bool]] = [
         ("A Sample March", 1, 0.05, TuneType.MARCH, False),
@@ -79,7 +89,10 @@ def _library(folder: Path) -> Index:
             image_path=image,
         )
         result.page.source_page = 1
-        result.page.source_sha256 = f"sample-{seq}"
+        source = sources / f"sample{seq}.jpg"
+        # Trailing bytes keep two pages drawn alike from counting as one.
+        source.write_bytes(image.read_bytes() + str(seq).encode())
+        result.page.source_sha256 = hashlib.sha256(source.read_bytes()).hexdigest()
         results.append(result)
     tunes = []
     for number, (title, at, top, kind, in_book) in enumerate(entries, 1):
@@ -108,10 +121,26 @@ def _library(folder: Path) -> Index:
     return Index(books=[book], pages=results, tunes=tunes, cost_usd=0)
 
 
+def _to_drive(engine: Engine, user: int, sources: Path, temporary: Path) -> FakeStorage:
+    fake = FakeStorage(temporary / "drive")
+    push(lambda: Session(engine), user, fake, [sources])
+    config = temporary / "config"
+    config.mkdir(exist_ok=True)
+    (config / "google.json").write_text('{"client_id": "i", "client_secret": "s"}')
+    with Session(engine) as session, session.begin():
+        session.add(StorageConnection(user_id=user, provider="google", refresh_token=seal("r")))
+        for seq in (5, 6, 7):  # one for each browser the tests run in
+            page = session.scalars(select(Page).where(Page.seq == seq)).one()
+            fake.trash(page.image_file_id or "")
+    shutil.rmtree(temporary / "library")
+    return fake
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, required=True)
     parser.add_argument("--passcode")
+    parser.add_argument("--drive", action="store_true")
     args = parser.parse_args()
 
     server = make_url(database_url())
@@ -125,14 +154,23 @@ def main() -> None:
     migrate(url)
     engine = make_engine(url)
     with tempfile.TemporaryDirectory() as temporary:
+        # Never this machine's own settings or cache.
+        os.environ["BAGPIPE_CONFIG_DIR"] = str(Path(temporary) / "config")
+        os.environ["BAGPIPE_CACHE_DIR"] = str(Path(temporary) / "cache")
         folder = Path(temporary) / "library"
-        write_outputs(_library(folder), folder)
+        sources = Path(temporary) / "sources"
+        sources.mkdir()
+        write_outputs(_library(folder, sources), folder)
         with Session(engine) as session, session.begin():
             user = local_user(session)
             load_output(session, user, folder)
             if args.passcode:
                 set_passcode(session, user, args.passcode)
-        app = create_app(engine, require_passcode=bool(args.passcode))
+        if args.drive:
+            fake = _to_drive(engine, user, sources, Path(temporary))
+            app = create_app(engine, storage=lambda session: fake)
+        else:
+            app = create_app(engine, require_passcode=bool(args.passcode))
         uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning")
 
 

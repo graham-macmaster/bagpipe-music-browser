@@ -9,6 +9,7 @@ export interface AppSearch {
   checked?: boolean;
   tune?: number;
   stand?: boolean;
+  drive?: "connected" | "failed"; // how connecting Google Drive went
 }
 
 export const PAGE_SIZE = 50;
@@ -36,6 +37,7 @@ export function parseSearch(raw: Record<string, unknown>): AppSearch {
     checked: typeof raw.checked === "boolean" ? raw.checked : undefined,
     tune: whole(raw.tune, MAX_ID),
     stand: raw.stand === true ? true : undefined,
+    drive: raw.drive === "connected" || raw.drive === "failed" ? raw.drive : undefined,
   };
   return Object.fromEntries(Object.entries(found).filter(([, value]) => value !== undefined));
 }
@@ -63,5 +65,6 @@ export function onlyFilters(search: AppSearch): AppSearch {
   const filters = { ...search };
   delete filters.tune;
   delete filters.stand;
+  delete filters.drive;
   return filters;
 }

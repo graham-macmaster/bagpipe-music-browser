@@ -1,6 +1,7 @@
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
 
+import { DriveStatus } from "../drive/DriveStatus";
 import { TunePane } from "../tune/TunePane";
 import { Filters } from "./Filters";
 import type { AppSearch } from "./params";
@@ -77,6 +78,7 @@ export function SearchScreen() {
             });
           }}
         />
+        <DriveStatus failed={search.drive === "failed"} />
       </aside>
       <main className="pane">
         {search.tune === undefined ? (

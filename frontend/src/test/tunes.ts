@@ -28,6 +28,8 @@ export function tune(extra: Partial<TuneDetail> = {}): TuneDetail {
     segments: [segment(7)],
     settings: [{ ...base }],
     pdf_available: true,
+    problem: null,
+    rebuildable: false,
     ...extra,
   };
 }

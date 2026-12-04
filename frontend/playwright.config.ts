@@ -2,6 +2,7 @@ import { defineConfig, devices } from "@playwright/test";
 
 export const OPEN = "http://127.0.0.1:8765";
 export const LOCKED = "http://127.0.0.1:8766";
+export const DRIVE = "http://127.0.0.1:8767";
 
 const server = (port: number, extra = "") => ({
   command: `uv run python -m tests.ui_server --port ${port} ${extra}`,
@@ -24,5 +25,5 @@ export default defineConfig({
     { name: "tablet", use: { ...devices["iPad (gen 7)"] } },
     { name: "phone", use: { ...devices["iPhone 14"] } },
   ],
-  webServer: [server(8765), server(8766, '--passcode "open sesame"')],
+  webServer: [server(8765), server(8766, '--passcode "open sesame"'), server(8767, "--drive")],
 });
