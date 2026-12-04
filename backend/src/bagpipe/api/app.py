@@ -4,6 +4,7 @@ from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import Annotated, Any
 
+import httpx
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi import Path as PathParam
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
@@ -14,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from bagpipe.api import schemas
 from bagpipe.api.auth import add_auth
+from bagpipe.api.drive import add_drive
 from bagpipe.api.web import DEFAULT_WEB_DIR, add_web
 from bagpipe.extraction.split import crop_rect
 from bagpipe.extraction.types import Box
@@ -74,12 +76,14 @@ def create_app(
     require_passcode: bool = False,
     hosts: Sequence[str] = LOCAL_HOSTS,
     web_dir: Path = DEFAULT_WEB_DIR,
+    config_http: httpx.Client | None = None,
 ) -> FastAPI:
     with Session(engine) as session, session.begin():
         user_id = local_user(session)
 
     app = FastAPI(title="Bagpipe Music Browser")
     add_auth(app, engine, user_id, required=require_passcode)
+    add_drive(app, engine, user_id, config_http or httpx.Client(timeout=30))
     # Refusing other host names stops web pages reaching this API by DNS rebinding.
     # Added last so that it runs first.
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=[h.lower() for h in hosts])

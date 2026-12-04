@@ -9,6 +9,14 @@ register_heif_opener()
 pytest_plugins = ["tests.conftest_db"]
 
 
+@pytest.fixture(autouse=True)
+def private_config(
+    tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """No test may see this machine's Drive settings or key."""
+    monkeypatch.setenv("BAGPIPE_CONFIG_DIR", str(tmp_path_factory.mktemp("config")))
+
+
 @pytest.fixture
 def two_page_pdf(tmp_path: Path) -> Path:
     path = tmp_path / "book.pdf"

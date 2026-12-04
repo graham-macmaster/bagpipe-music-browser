@@ -11,12 +11,15 @@ from pydantic import BaseModel, Field
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
+from bagpipe.api.drive import CALLBACK
 from bagpipe.library import access
 
 COOKIE = "bagpipe_session"
 # Everything else is the app's own files, which hold nothing from the library.
 PROTECTED = ("/api", "/docs", "/redoc", "/openapi")
 _OPEN = "/api/session"
+# The Drive callback guards itself: see api/drive.py.
+_UNGUARDED = (_OPEN, CALLBACK)
 
 
 class SignIn(BaseModel):
@@ -41,7 +44,7 @@ def add_auth(app: FastAPI, engine: Engine, user_id: int, *, required: bool) -> N
         request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
         path = request.scope["path"]
-        guarded = required and path.startswith(PROTECTED) and path != _OPEN
+        guarded = required and path.startswith(PROTECTED) and path not in _UNGUARDED
         if guarded and not await run_in_threadpool(signed_in, request):
             return JSONResponse({"detail": "passcode needed"}, status_code=401)
         return await call_next(request)
