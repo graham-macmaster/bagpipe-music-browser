@@ -134,8 +134,9 @@ $10). Nothing is spent until you press **Add**. A copy of each file goes to
 - Up to 20 pages are read at once. Larger adds go to Claude as a **batch**: about
   half the price, usually under an hour but possibly up to a day.
 - The limit is checked before each page, or before each batch with a margin of a
-  half on top of its estimate. A job that reaches it pauses; resume with a higher
-  limit.
+  half on top of its estimate. A batch holds only the pages that fit, so a limit
+  close to the estimate means more than one batch, one after another. A job with
+  no room for another page pauses; resume with a higher limit.
 - The computer must be **awake with `serve` running** to send and collect work.
   A batch already sent carries on without it. Closing the browser is fine.
 - A job pauses if Drive needs connecting again, is full or cannot be reached, or

@@ -20,6 +20,7 @@ class Batching(FakeReader):
         self.expired: set[int] = set()
         self.cancelled: list[str] = []
         self.dies = False
+        self.price = 0.02  # charged per request
 
     def submit(self, items: list[tuple[str, Path, str]]) -> str:
         if self.dies:
@@ -44,7 +45,7 @@ class Batching(FakeReader):
                 reading = analysis(f"Tune {page}" if first else f"Better {page}")
                 if first and page in self.doubtful:
                     reading = reading.model_copy(update={"flags": ["invalid_box"]})
-                found[custom_id] = Attempt(reading, 0.02)
+                found[custom_id] = Attempt(reading, self.price)
         return found
 
     def cancel(self, batch_id: str) -> None:
@@ -90,7 +91,8 @@ def test_death_while_sending_never_resends_by_itself(world: World, batching: Bat
 
 
 def test_limit_blocks_the_send(world: World, batching: Batching) -> None:
-    job = world.add(3, limit=0.05, batch=True)
+    # Not room for even one page with its margin.
+    job = world.add(3, limit=0.01, batch=True)
     world.run(job)
     assert (world.job(job).state, world.job(job).reason) == ("paused", "limit")
     assert batching.sent == []
@@ -124,8 +126,8 @@ def test_stop_cancels_and_keeps_finished_pages(world: World, batching: Batching)
 
 
 def test_files_sharing_a_limit_count_what_is_already_sent(world: World, batching: Batching) -> None:
-    batching.done = False
-    first = world.add(3, limit=0.17, batch=True)
+    batching.done, batching.price = False, 0.008
+    first = world.add(3, limit=0.055, batch=True)
     other = world.add(3, name="Jigs.pdf", batch=True)
     with world.session() as session, session.begin():
         session.get_one(Job, other).run_id = session.get_one(Job, first).run_id
@@ -137,9 +139,9 @@ def test_files_sharing_a_limit_count_what_is_already_sent(world: World, batching
     batching.done = True
     world.run(first)
     world.run(other)
-    # What the first really cost leaves no room for the second.
-    assert (world.job(other).state, world.job(other).reason) == ("paused", "limit")
-    assert len(batching.sent) == 1
+    # What the first really cost leaves room for the second, a part at a time.
+    assert batching.sent[1:] == [["p1-1", "p2-1"], ["p3-1"]]
+    assert sum(r.cost_usd for r in world.rows()[1]) <= 0.055
 
 
 def test_death_right_after_collecting_does_not_strand_the_job(
@@ -170,3 +172,17 @@ def test_death_right_after_collecting_does_not_strand_the_job(
     world.run(job, steps=20)
     assert world.job(job).state == "done"
     assert batching.sent == [["p1-1", "p2-1"], ["p1-2"]]
+
+
+def test_a_batch_too_big_for_the_limit_is_sent_in_parts(world: World, batching: Batching) -> None:
+    # Room, with the margin, for two pages of three; the estimate for all three is lower.
+    batching.done, batching.price = False, 0.008
+    job = world.add(3, limit=0.035, batch=True)
+    jobs.advance(world.context, job)
+    assert batching.sent == [["p1-1", "p2-1"]]
+    assert world.job(job).state == "batch"
+    batching.done = True
+    world.run(job, steps=20)
+    # What the first two really cost leaves room for the third.
+    assert batching.sent == [["p1-1", "p2-1"], ["p3-1"]]
+    assert world.job(job).state == "done"

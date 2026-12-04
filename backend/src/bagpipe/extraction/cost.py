@@ -13,9 +13,11 @@ ESCALATION_MODEL = "claude-opus-5-5"
 BATCH_DISCOUNT = 0.5
 BATCH_AT = 20
 
-_ESTIMATED_INPUT_TOKENS = 7000
-_ESTIMATED_OUTPUT_TOKENS = 3000
-_ESTIMATED_ESCALATION_RATE = 0.2
+# Fitted to a real batch of 69 pages, which averaged $0.0084 a page and none of
+# which needed a second pass.
+_ESTIMATED_INPUT_TOKENS = 5000
+_ESTIMATED_OUTPUT_TOKENS = 800
+_ESTIMATED_ESCALATION_RATE = 0.05
 
 
 def usage_cost(model: str, input_tokens: int, output_tokens: int) -> float:

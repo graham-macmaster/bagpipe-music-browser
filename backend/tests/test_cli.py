@@ -40,7 +40,7 @@ def test_declining_makes_no_api_calls(
     monkeypatch.setattr(cli, "make_analyzer", forbidden)
     monkeypatch.setattr("builtins.input", lambda prompt: "n")
     assert cli.main(["extract", str(two_page_pdf), "--out", str(tmp_path / "o")]) == 1
-    assert "2 pages, estimated cost $0.12" in capsys.readouterr().out
+    assert "2 pages, estimated cost $0.04" in capsys.readouterr().out
     assert not (tmp_path / "o").exists()
 
 

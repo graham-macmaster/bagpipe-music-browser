@@ -58,7 +58,7 @@ def test_one_bad_page_does_not_stop_the_rest(two_page_pdf: Path, tmp_path: Path)
 def test_budget_stops_and_rerun_resumes(two_page_pdf: Path, tmp_path: Path) -> None:
     first = FakeAnalyzer()
     with pytest.raises(BudgetExceeded):
-        run_pipeline([two_page_pdf], tmp_path / "w", first, budget_usd=0.07)
+        run_pipeline([two_page_pdf], tmp_path / "w", first, budget_usd=0.06)
     assert first.calls == 1
     second = FakeAnalyzer()
     run_pipeline([two_page_pdf], tmp_path / "w", second, budget_usd=1.0)

@@ -123,3 +123,12 @@ tunes are matched, where work files live while a job runs.
 - Stopping a batch cancels what is not yet processed; what was processed is still
   charged and is kept.
 - One re-read of a page can be pending at a time.
+
+## Real cost check
+
+2026-12-03: a 69-page book read as a batch cost $0.581 (average $0.0084 a page,
+highest $0.0094, no second passes) against an estimate of $2.13. The estimate now
+assumes 5000 input and 800 output tokens a page and a second pass for 1 page in
+20, which gives $0.68 for the same book. It rests on one clean book: pages that
+are dense or poorly scanned will cost more. The immediate (not batch) case has
+not been checked with real money.

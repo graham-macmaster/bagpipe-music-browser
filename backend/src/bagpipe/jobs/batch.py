@@ -113,13 +113,16 @@ def step(context: Context, session: Session, job: Job, pages: list[Page]) -> flo
     second = not firsts
     group = (firsts or unread)[:_PER_BATCH]
     per_page = escalation_cost() if second else estimate_cost(1)
-    needed = len(group) * per_page * BATCH_DISCOUNT * _MARGIN
+    reserve = per_page * BATCH_DISCOUNT * _MARGIN
     run = session.get_one(Run, job.run_id)
     used = spent(session, run.id)
     out, coming = _others_out(session, job)
-    if used + out + needed > run.limit_usd:
+    # Only as many pages as the limit surely covers; the rest wait to see what these cost.
+    group = group[: max(0, int((run.limit_usd - used - out) / reserve))]
+    needed = len(group) * reserve
+    if not group:
         # What is out often costs less than reserved, so there may be room later.
-        if coming and used + needed <= run.limit_usd:
+        if coming and used + reserve <= run.limit_usd:
             return POLL_SECONDS
         move(context, job.id, ACTIVE, state="paused", reason="limit")
         return 0
