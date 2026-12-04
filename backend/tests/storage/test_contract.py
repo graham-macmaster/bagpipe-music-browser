@@ -91,6 +91,18 @@ class Emulator:
             if parent != "root" and parent not in self.files:
                 return httpx.Response(404)
             return httpx.Response(200, json=self.meta(self.add(meta, None)))
+        listing = re.fullmatch(r"'([^']*)' in parents and trashed = false", query.get("q", ""))
+        if not file_id and listing:
+            inside = [
+                self.meta(i)
+                for i, row in self.files.items()
+                if (row["parent"], row["trashed"]) == (listing[1], False)
+            ]
+            start = int(query.get("pageToken", "0"))
+            body: dict[str, object] = {"files": inside[start : start + 2]}
+            if start + 2 < len(inside):
+                body["nextPageToken"] = str(start + 2)
+            return httpx.Response(200, json=body)
         if not file_id:
             match = re.fullmatch(
                 r"name = '((?:\\.|[^'\\])*)' and '([^']*)' in parents and trashed = false",
@@ -193,6 +205,16 @@ def test_awkward_names_are_found(provider: tuple[Storage, object], tmp_path: Pat
     name = "Piper's \\ Choice"
     folder = storage.create_folder(name, None)
     assert [f.file_id for f in storage.find(name, None)] == [folder]
+
+
+def test_list_returns_everything_in_the_folder(
+    provider: tuple[Storage, object], tmp_path: Path
+) -> None:
+    storage, trash = provider
+    folder = storage.create_folder("Music", None)
+    ids = [storage.upload(local(tmp_path, b"x"), f"{n}", folder).file_id for n in range(5)]
+    trash(ids[0])  # type: ignore[operator]
+    assert sorted(f.file_id for f in storage.list(folder)) == sorted(ids[1:])
 
 
 def test_upload_to_the_top(provider: tuple[Storage, object], tmp_path: Path) -> None:

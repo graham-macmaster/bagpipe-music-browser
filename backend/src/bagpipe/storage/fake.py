@@ -81,6 +81,17 @@ class FakeStorage:
                     continue
         return found
 
+    def list(self, parent: str) -> "list[Info]":
+        self._check()
+        found = []
+        for record in self.root.glob("*.json"):
+            if json.loads(record.read_text())["parent"] == parent:
+                try:
+                    found.append(self.info(record.stem))
+                except Missing:
+                    continue
+        return found
+
     def info(self, file_id: str) -> Info:
         self._check()
         meta = self._live(file_id)

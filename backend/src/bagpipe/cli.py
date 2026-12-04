@@ -2,8 +2,10 @@
 
 import argparse
 import getpass
+import json
 import sys
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import anthropic
 import httpx
@@ -21,9 +23,11 @@ from bagpipe.extraction.ingest import IngestError, count_pages
 from bagpipe.extraction.pipeline import Analyzer, BudgetExceeded, run_pipeline
 from bagpipe.extraction.split import write_outputs
 from bagpipe.library.access import has_passcode, set_passcode
+from bagpipe.library.backup import restore
 from bagpipe.library.db import database_url, local_user, make_engine, migrate
 from bagpipe.library.load import LoadError, load_output
 from bagpipe.library.models import StorageConnection
+from bagpipe.storage.autobackup import latest_backup, save_backup
 from bagpipe.storage.base import StorageError
 from bagpipe.storage.check import check_reading, serve_picker
 from bagpipe.storage.config import ConfigError, google_client
@@ -79,6 +83,9 @@ def _parser() -> argparse.ArgumentParser:
         default=[],
         help="folders or files holding the original scans",
     )
+    actions.add_parser("backup", help="save the library's details to Drive now")
+    back = commands.add_parser("restore", help="fill an empty library from a backup")
+    back.add_argument("--file", type=Path, help="a backup file (default: the newest in Drive)")
     return parser
 
 
@@ -127,6 +134,16 @@ def _extract(args: argparse.Namespace) -> int:
     return 3 if failed else 0
 
 
+def _back_up(session: Session, user: int) -> None:
+    """After a change from the command line, if Drive is connected."""
+    if session.get(StorageConnection, user) is None:
+        return
+    try:
+        save_backup(session, user, connected_storage(session, user))
+    except (StorageError, ConfigError) as error:
+        print(f"bagpipe: not backed up to Drive: {error}", file=sys.stderr)
+
+
 def _load(args: argparse.Namespace) -> int:
     url = database_url()
     try:
@@ -136,6 +153,8 @@ def _load(args: argparse.Namespace) -> int:
             with Session(engine) as session, session.begin():
                 user = local_user(session)
                 report = load_output(session, user, args.folder, replace=args.replace)
+            with Session(engine) as session:
+                _back_up(session, user)
         finally:
             engine.dispose()
     except LoadError as error:
@@ -236,6 +255,7 @@ def _drive_push(args: argparse.Namespace, session: Session, user: int) -> int:
         print(f"Original not found: {name}")
     for name in report.failed:
         print(f"File no longer on this computer, not uploaded: {name}")
+    _back_up(session, user)
     print(
         f"{report.uploaded} uploaded, {report.unchanged} already there, "
         f"{len(report.missing_sources) + len(report.failed)} missing"
@@ -252,6 +272,10 @@ def _drive(args: argparse.Namespace) -> int:
             with Session(engine) as session:
                 user = local_user(session)
                 session.commit()
+                if args.action == "backup":
+                    save_backup(session, user, connected_storage(session, user))
+                    print("Backed up to Drive.")
+                    return 0
                 run = _drive_push if args.action == "push" else _drive_check
                 return run(args, session, user)
         finally:
@@ -266,6 +290,32 @@ def _drive(args: argparse.Namespace) -> int:
         return _fail(f"{error}; is `bagpipe serve` still using the port?")
 
 
+def _restore(args: argparse.Namespace) -> int:
+    url = database_url()
+    try:
+        migrate(url)
+        engine = make_engine(url)
+        try:
+            with Session(engine) as session, session.begin(), TemporaryDirectory() as temporary:
+                user = local_user(session)
+                path = args.file
+                if path is None:
+                    path = Path(temporary) / "backup.json"
+                    name = latest_backup(connected_storage(session, user), path)
+                    if name is None:
+                        return _fail("there is no backup in Drive")
+                    print(f"Restoring {name}")
+                restore(session, user, json.loads(path.read_text(encoding="utf-8")))
+        finally:
+            engine.dispose()
+    except (StorageError, ConfigError, OSError, ValueError) as error:
+        return _fail(str(error))
+    except OperationalError:
+        return _fail("cannot reach the database; is `docker compose up -d` running?")
+    print("Restored. Set the passcode again if you use `serve --lan`.")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
@@ -277,6 +327,8 @@ def main(argv: list[str] | None = None) -> int:
             return _passcode()
         if args.command == "drive":
             return _drive(args)
+        if args.command == "restore":
+            return _restore(args)
         return _extract(args)
     except (IngestError, BudgetExceeded) as error:
         return _fail(str(error))

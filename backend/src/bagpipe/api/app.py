@@ -1,13 +1,15 @@
 """HTTP API and web app. Open beyond this computer only with a passcode."""
 
 import mimetypes
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import AsyncIterator, Callable, Iterator, Sequence
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi import Path as PathParam
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from PIL import Image
@@ -35,9 +37,10 @@ from bagpipe.library.models import (
     Tune,
     TuneIdentity,
 )
+from bagpipe.storage.autobackup import AutoBackup, save_backup
 from bagpipe.storage.base import AuthLapsed, Missing, Storage, StorageError
 from bagpipe.storage.cache import Cache, default_cache
-from bagpipe.storage.connection import Connector
+from bagpipe.storage.connection import Connector, NotConnected
 from bagpipe.storage.rebuild import SourceGone, rebuild
 
 LOCAL_HOSTS = ("localhost", "127.0.0.1")
@@ -104,12 +107,27 @@ def create_app(
     with Session(engine) as session, session.begin():
         user_id = local_user(session)
 
-    app = FastAPI(title="Bagpipe Music Browser")
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        yield
+        await run_in_threadpool(auto.close)
+
+    app = FastAPI(title="Bagpipe Music Browser", lifespan=lifespan)
     add_auth(app, engine, user_id, required=require_passcode)
     http = config_http or httpx.Client(timeout=30)
     add_drive(app, engine, user_id, http)
     connect = storage or Connector(http, user_id)
     files = Files(connect, cache or default_cache())
+
+    def back_up() -> None:
+        with Session(engine) as session:
+            try:
+                drive = connect(session)
+            except NotConnected:
+                return
+            save_backup(session, user_id, drive)
+
+    auto = AutoBackup(back_up)
     # Refusing other host names stops web pages reaching this API by DNS rebinding.
     # Added last so that it runs first.
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=[h.lower() for h in hosts])
@@ -225,18 +243,21 @@ def create_app(
     def patch(session: Db, tune_id: Id, changes: schemas.TunePatch) -> schemas.TuneDetail:
         update_tune(session, user_id, tune_id, changes.model_dump(exclude_unset=True))
         session.commit()
+        auto.changed()
         return detail(session, tune_id)
 
     @app.put("/api/tunes/{tune_id}/identity")
     def group(session: Db, tune_id: Id, choice: schemas.IdentityChoice) -> schemas.TuneDetail:
         set_identity(session, user_id, tune_id, choice.identity_id)
         session.commit()
+        auto.changed()
         return detail(session, tune_id)
 
     @app.delete("/api/suggestions/{suggestion_id}", status_code=204)
     def dismiss(session: Db, suggestion_id: Id) -> Response:
         dismiss_suggestion(session, user_id, suggestion_id)
         session.commit()
+        auto.changed()
         return Response(status_code=204)
 
     def served(path: Path, **headers: Any) -> FileResponse:
@@ -260,6 +281,7 @@ def create_app(
                 rebuild(session, user_id, tune_id, connect(session))
             except (SourceGone, IngestError) as error:
                 raise Missing(str(error)) from error
+            auto.changed()
             path = files.tune_pdf(session, found)
         return served(
             path,
@@ -274,6 +296,7 @@ def create_app(
             rebuild(session, user_id, tune_id, connect(session))
         except (SourceGone, IngestError) as error:
             raise HTTPException(409, str(error)) from error
+        auto.changed()
         return detail(session, tune_id)
 
     @app.get("/api/pages/{page_id}/image")

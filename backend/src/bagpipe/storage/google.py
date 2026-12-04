@@ -154,6 +154,20 @@ class GoogleDrive:
         params = {"q": query, "fields": f"files({_FIELDS})", "orderBy": "createdTime"}
         return [_info(f) for f in _json(self._send("GET", _FILES, params=params))["files"]]
 
+    def list(self, parent: str) -> "list[Info]":
+        found: list[Info] = []
+        params = {
+            "q": f"{_quoted(parent)} in parents and trashed = false",
+            "fields": f"nextPageToken,files({_FIELDS})",
+            "pageSize": "1000",
+        }
+        while True:
+            page = _json(self._send("GET", _FILES, params=params))
+            found += [_info(f) for f in page["files"]]
+            if not page.get("nextPageToken"):
+                return found
+            params["pageToken"] = page["nextPageToken"]
+
     def info(self, file_id: str) -> Info:
         found = _json(self._send("GET", _url(file_id), params={"fields": _FIELDS}))
         if found.get("trashed"):
