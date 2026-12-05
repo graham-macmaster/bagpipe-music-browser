@@ -10,15 +10,37 @@ import { Jobs } from "./Jobs";
 import { pickFiles } from "./picker";
 import { useJobs } from "./useJobs";
 
+const MOST = 50; // what the server takes in one confirmation
+
+/** Fetched one by one, so that there is progress to show. */
+async function inspect(
+  ids: string[],
+  fetching: (progress: string) => void,
+): Promise<Inspection> {
+  if (ids.length > MOST) {
+    throw new Error(`Choose up to ${MOST} files at a time; you chose ${ids.length}.`);
+  }
+  const found: Inspection = { files: [], can_read: true };
+  for (const [index, id] of ids.entries()) {
+    fetching(`Fetching file ${index + 1} of ${ids.length} from Drive...`);
+    const one = await send<Inspection>("POST", "/api/adds/inspect", { file_ids: [id] });
+    found.files.push(...one.files);
+    found.can_read = one.can_read;
+  }
+  return found;
+}
+
 export function AddScreen({ back }: { back: () => void }) {
   const { data: drive } = useDrive();
   const jobs = useJobs();
   const [found, setFound] = useState<Inspection>();
+  const [progress, setProgress] = useState<string>();
   const choose = useMutation({
     mutationFn: async () => {
+      setProgress(undefined);
       const ids = await pickFiles(await getJson<PickerSettings>("/api/drive/picker"));
       if (ids.length === 0) return undefined;
-      return send<Inspection>("POST", "/api/adds/inspect", { file_ids: ids });
+      return inspect([...new Set(ids)], setProgress);
     },
     onSuccess: setFound,
   });
@@ -40,7 +62,7 @@ export function AddScreen({ back }: { back: () => void }) {
             Choose from Google Drive
           </button>
         ))}
-      {choose.isPending && <p role="status">Waiting for your files...</p>}
+      {choose.isPending && <p role="status">{progress ?? "Waiting for your files..."}</p>}
       {choose.error && <p role="alert">{choose.error.message}</p>}
       {jobs.error && <p role="alert">{jobs.error.message}</p>}
       <Jobs jobs={jobs.data ?? []} canManage={drive?.can_manage ?? false} />

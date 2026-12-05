@@ -33,17 +33,18 @@ const file = (extra: object) => ({
   problem: null,
   ...extra,
 });
+const inspected = (body: unknown) => {
+  const { file_ids } = body as { file_ids: string[] };
+  const known = [file({}), file({ file_id: "b", name: "Old.pdf", pages: 40, already: true })];
+  return json({ can_read: true, files: known.filter((f) => file_ids.includes(f.file_id)) });
+};
 const library = (jobs: Job[] = [], more: Record<string, Handler> = {}, canManage = true) =>
   stubLibrary([tune()], {
     "GET /api/drive": () =>
       json({ configured: true, connected: true, can_manage: canManage }),
     "GET /api/jobs": () => json(jobs),
     "GET /api/drive/picker": () => json({ token: "t", api_key: "k", app_id: "1" }),
-    "POST /api/adds/inspect": () =>
-      json({
-        can_read: true,
-        files: [file({}), file({ file_id: "b", name: "Old.pdf", pages: 40, already: true })],
-      }),
+    "POST /api/adds/inspect": (_, body) => inspected(body),
     "POST /api/estimate": (_, body) =>
       json({ cost_usd: (body as { pages: number }).pages * 0.02, batch: false }),
     "POST /api/runs": () => json({ run_id: 1 }),
@@ -82,6 +83,36 @@ describe("Add music", () => {
       }),
     );
     await waitFor(() => expect(screen.queryByRole("button", { name: "Add" })).toBeNull());
+  });
+
+  it("shows which file it is fetching, then all of them together", async () => {
+    vi.mocked(pickFiles).mockResolvedValue(["a", "b"]);
+    const held: (() => void)[] = [];
+    const calls = library([], {
+      "POST /api/adds/inspect": (_, body) =>
+        new Promise((resolve) => held.push(() => resolve(inspected(body)))),
+    });
+    showApp("/?view=add");
+    await choose();
+    await screen.findByText("Fetching file 1 of 2 from Drive...");
+    held[0]!();
+    await screen.findByText("Fetching file 2 of 2 from Drive...");
+    held[1]!();
+    await screen.findByText("Already added; it will be skipped.");
+    screen.getByRole("listitem", { name: "Reels.pdf" });
+    expect(screen.queryByText(/Fetching file/)).toBeNull();
+    expect(
+      calls.filter((c) => c.url.pathname === "/api/adds/inspect").map((c) => c.body),
+    ).toEqual([{ file_ids: ["a"] }, { file_ids: ["b"] }]);
+  });
+
+  it("refuses more than 50 files before fetching any", async () => {
+    vi.mocked(pickFiles).mockResolvedValue(Array.from({ length: 51 }, (_, i) => `f${i}`));
+    const calls = library();
+    showApp("/?view=add");
+    await choose();
+    await screen.findByText("Choose up to 50 files at a time; you chose 51.");
+    expect(calls.some((c) => c.url.pathname === "/api/adds/inspect")).toBe(false);
   });
 
   it("says when this server cannot read music", async () => {
