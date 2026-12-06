@@ -12,7 +12,17 @@ from bagpipe.library.backup import export, restore
 from bagpipe.library.db import local_user, make_engine, migrate
 from bagpipe.library.edit import update_tune
 from bagpipe.library.identity import own_tune
-from bagpipe.library.models import Flag, Page, Proposal, Reading, Run, StorageConnection, Tune, User
+from bagpipe.library.models import (
+    BookName,
+    Flag,
+    Page,
+    Proposal,
+    Reading,
+    Run,
+    StorageConnection,
+    Tune,
+    User,
+)
 from bagpipe.library.search import Query, search
 from bagpipe.storage.push import push
 from tests.conftest_db import throwaway_database
@@ -109,6 +119,7 @@ def test_export_has_no_secrets(library: Library) -> None:
     data = saved(library)
     text = json.dumps(data)
     assert sorted(data) == [
+        "book_names",
         "books",
         "flags",
         "identities",
@@ -236,3 +247,19 @@ def test_a_proposal_for_pages_since_removed_does_not_spoil_the_backup(library: L
             (found,) = session.scalars(select(Proposal))
             assert (found.state, len(found.page_ids)) == ("accepted", 1)
         engine.dispose()
+
+
+def test_book_names_are_backed_up_and_old_backups_restore(library: Library) -> None:
+    with library.session() as session, session.begin():
+        session.add(BookName(user_id=library.user_id, source_sha256="a" * 64, name="Mine"))
+    data = saved(library)
+    old = {name: rows for name, rows in data.items() if name != "book_names"}
+    for found, names in ((data, ["Mine"]), (old, [])):
+        with throwaway_database() as url:
+            migrate(url)
+            engine = make_engine(url)
+            with Session(engine) as session, session.begin():
+                restore(session, local_user(session), found)
+            with Session(engine) as session:
+                assert [b.name for b in session.scalars(select(BookName))] == names
+            engine.dispose()

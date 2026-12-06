@@ -195,6 +195,18 @@ class Book(Base):
     partial_by_hint: Mapped[bool]
 
 
+class BookName(Base):
+    """The name a person typed for a book, which is one source file."""
+
+    __tablename__ = "book_names"
+    __table_args__ = (UniqueConstraint("user_id", "source_sha256"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = _user()
+    source_sha256: Mapped[str]
+    name: Mapped[str]
+
+
 class Page(Base):
     __tablename__ = "pages"
     __table_args__ = (UniqueConstraint("user_id", "source_sha256", "source_page"),)

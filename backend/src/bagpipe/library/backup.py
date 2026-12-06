@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from bagpipe.library.models import (
     Base,
     Book,
+    BookName,
     Flag,
     IdentitySuggestion,
     Import,
@@ -40,9 +41,10 @@ _TABLES: list[tuple[str, type[Base], dict[str, str]]] = [
     ("readings", Reading, {}),
     ("flags", Flag, {"tune_id": "tunes"}),
     ("proposals", Proposal, {}),
+    ("book_names", BookName, {}),
 ]
 # Added since version 1 was first written.
-_LATER = {"readings", "flags", "proposals"}
+_LATER = {"readings", "flags", "proposals", "book_names"}
 _NEW_COLUMNS = {"reading_version"}
 
 
