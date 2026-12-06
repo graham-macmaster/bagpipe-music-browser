@@ -64,6 +64,60 @@ def _draw(path: Path, headings: list[tuple[str, float]]) -> None:
     image.save(path, quality=90)
 
 
+def _long_book(work: Path, sources: Path, results: list[PageResult], tunes: list[Tune]) -> None:
+    """A PDF long enough to be a book: tunes on pages 3, 4 to 5, and 7."""
+    # (title, type, pages of the file)
+    entries = [
+        ("Book Air", TuneType.SLOW_AIR, (3,)),
+        ("The Long March", TuneType.MARCH, (4, 5)),
+        ("Sample Reel", TuneType.REEL, (7,)),
+    ]
+    first = len(results)
+    images = []
+    for number in range(1, 13):
+        image = work / f"{first + number:04d}.jpg"
+        headings = [(title, 0.05) for title, _, at in entries if at[0] == number]
+        _draw(image, headings or [(f"Page {number}", 0.05)])
+        images.append(image)
+    source = sources / f"{BOOK}.pdf"
+    drawn = [Image.open(image) for image in images]
+    drawn[0].save(source, save_all=True, append_images=drawn[1:])
+    digest = hashlib.sha256(source.read_bytes()).hexdigest()
+    for number, image in enumerate(images, 1):
+        result = page(
+            first + number,
+            source.name,
+            printed=str(number + 10),
+            attribution=Attribution.BOOK,
+            book_key="example",
+            image_path=image,
+        )
+        result.page.source_page = number
+        result.page.source_sha256 = digest
+        results.append(result)
+    for title, kind, at in entries:
+        tunes.append(
+            Tune(
+                id=f"b{at[0]:04d}",
+                segments=[
+                    Segment(page_seq=first + n, box=Box(x0=0.05, y0=0.05, x1=0.95, y1=0.45))
+                    for n in at
+                ],
+                title=title,
+                composer=None,
+                arranger=None,
+                tune_type=kind,
+                time_signature="2/4",
+                parts=None,
+                confidence=Confidence.HIGH,
+                attribution=Attribution.BOOK,
+                book_key="example",
+                printed_page_number=str(at[0] + 10),
+                flags=[],
+            )
+        )
+
+
 def _library(folder: Path, sources: Path) -> Index:
     # (title, page, top of box, type, book)
     entries: list[tuple[str, int, float, TuneType, bool]] = [
@@ -120,6 +174,7 @@ def _library(folder: Path, sources: Path) -> Index:
                 flags=[],
             )
         )
+    _long_book(work, sources, results, tunes)
     book = Book(key="example", title=BOOK, editor=None, volume="1", is_partial=True)
     return Index(books=[book], pages=results, tunes=tunes, cost_usd=0)
 

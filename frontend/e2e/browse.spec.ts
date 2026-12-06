@@ -61,13 +61,13 @@ test("filters and switching sources", async ({ page, isMobile }) => {
   await toggle.click();
   await page.getByLabel("Type").selectOption("reel");
   await expect(page.locator(".row")).toHaveCount(1);
-  await expect(row(page, "Sample Reel")).toContainText("in 2 sources");
+  await expect(row(page, "Sample Reel")).toContainText("in 3 sources");
   await noSidewaysScroll(page);
   await toggle.click();
   await row(page, "Sample Reel").click();
   await expect(page.getByTestId("facts")).toContainText("Loose sheet");
-  await page.getByRole("button", { name: "Loose sheet" }).click();
-  await expect(page.locator(".source")).toContainText("Loose sheet");
+  await page.getByRole("button", { name: "Example Collection, p. 7 (printed 17)" }).click();
+  await expect(page.locator(".source")).toContainText("Example Collection, p. 7");
   await sheetShows(page);
   if (isMobile) await noSidewaysScroll(page);
 });
