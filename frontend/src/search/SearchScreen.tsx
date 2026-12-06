@@ -2,6 +2,8 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
 
 import { AddScreen } from "../add/AddScreen";
+import { BookList } from "../books/BookList";
+import { BookReader } from "../books/BookReader";
 import { DriveStatus } from "../drive/DriveStatus";
 import { FlaggedScreen } from "../flags/FlaggedScreen";
 import { useFlags } from "../flags/useFlags";
@@ -72,10 +74,22 @@ export function SearchScreen() {
             onChange={(event) => setText(event.target.value)}
           />
           <Filters search={search} update={update} />
+          <button
+            onClick={() =>
+              update(
+                { view: "books", tune: undefined, open: undefined, page: undefined },
+                { replace: false },
+              )
+            }
+          >
+            Books
+          </button>
         </div>
         <ResultList
           search={search}
-          choose={(tune) => update({ tune, view: undefined }, { replace: false })}
+          choose={(tune) =>
+            update({ tune, view: undefined, open: undefined, page: undefined }, { replace: false })
+          }
           clear={() => {
             setText("");
             void navigate({
@@ -110,7 +124,21 @@ export function SearchScreen() {
         />
       </aside>
       <main className="pane">
-        {search.view === "add" ? (
+        {search.view === "books" && search.open ? (
+          <BookReader
+            key={search.open}
+            id={search.open}
+            page={search.page ?? 1}
+            turn={(page) => update({ page })}
+            openTune={(tune) => update({ tune, view: undefined }, { replace: false })}
+            back={() => update({ open: undefined, page: undefined })}
+          />
+        ) : search.view === "books" ? (
+          <BookList
+            back={() => update({ view: undefined })}
+            choose={(open) => update({ open, page: 1 }, { replace: false })}
+          />
+        ) : search.view === "add" ? (
           <AddScreen back={() => update({ view: undefined })} />
         ) : search.view === "flagged" ? (
           <FlaggedScreen

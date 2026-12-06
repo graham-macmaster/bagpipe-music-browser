@@ -10,8 +10,10 @@ export interface AppSearch {
   tune?: number;
   stand?: boolean;
   drive?: "connected" | "failed"; // how connecting Google Drive went
-  view?: "add" | "flagged" | "review"; // another screen, in place of a tune
+  view?: "add" | "flagged" | "review" | "books"; // another screen, in place of a tune
   proposal?: number; // the new reading being reviewed
+  open?: string; // the book being read
+  page?: number; // of that book
 }
 
 export const PAGE_SIZE = 50;
@@ -43,8 +45,10 @@ export function parseSearch(raw: Record<string, unknown>): AppSearch {
     tune: whole(raw.tune, MAX_ID),
     stand: raw.stand === true ? true : undefined,
     drive: raw.drive === "connected" || raw.drive === "failed" ? raw.drive : undefined,
-    view: ["add", "flagged", "review"].find((view) => view === raw.view) as AppSearch["view"],
+    view: ["add", "flagged", "review", "books"].find((view) => view === raw.view) as AppSearch["view"],
     proposal: whole(raw.proposal, MAX_ID),
+    open: bookId(raw.open),
+    page: whole(raw.page, MAX_ID),
   };
   return Object.fromEntries(Object.entries(found).filter(([, value]) => value !== undefined));
 }
@@ -75,5 +79,7 @@ export function onlyFilters(search: AppSearch): AppSearch {
   delete filters.drive;
   delete filters.view;
   delete filters.proposal;
+  delete filters.open;
+  delete filters.page;
   return filters;
 }

@@ -1,11 +1,10 @@
 import { type PointerEvent, type RefObject, useEffect, useRef, useState } from "react";
 
 import type { Segment } from "../api/types";
+import { swiped, TAP } from "./gestures";
 import { imageUrl, Sheet, SheetMissing } from "./SheetView";
 
 const FADE_AFTER = 3000;
-const SWIPE = 50;
-const TAP = 10;
 const NEXT = ["ArrowRight", "ArrowDown", "PageDown", " "];
 const PREVIOUS = ["ArrowLeft", "ArrowUp", "PageUp"];
 
@@ -112,7 +111,8 @@ export function Stand({ segments, onClose }: { segments: Segment[]; onClose: () 
     if (!from || !event.isPrimary) return;
     const dx = event.clientX - from.x;
     const dy = event.clientY - from.y;
-    if (Math.abs(dx) > SWIPE && Math.abs(dx) > Math.abs(dy)) return turn(dx < 0 ? 1 : -1);
+    const by = swiped(dx, dy);
+    if (by) return turn(by);
     if (Math.abs(dx) > TAP || Math.abs(dy) > TAP) return;
     if (event.clientX < window.innerWidth / 3) return turn(-1);
     if (event.clientX > (window.innerWidth * 2) / 3) return turn(1);

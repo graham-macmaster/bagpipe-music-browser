@@ -580,3 +580,98 @@ button:disabled {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+
+.shelf {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-width: 40rem;
+}
+.shelf button {
+  width: 100%;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15rem;
+  padding: 0.6rem 0.75rem;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.shelf span {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+/* The whole page in view, with its controls, however tall the screen. */
+.reader {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 20rem;
+}
+.reader header {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem;
+}
+.reader header button {
+  flex: none;
+}
+.reader h1 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 1.1rem;
+  overflow-wrap: anywhere;
+}
+.reader footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.75rem;
+}
+.position {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.position input {
+  width: 5rem;
+  text-align: center;
+}
+.leaf {
+  flex: 1;
+  min-height: 0;
+  margin: 0 0.75rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  container-type: size;
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.leaf .sheet {
+  flex: none;
+  max-width: none;
+  margin: 0;
+}
+/* Faint, so that the music stays readable, yet seen where there is no pointer. */
+.region {
+  position: absolute;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid rgb(31 111 214 / 35%);
+  border-radius: 4px;
+  background: transparent;
+}
+.region:hover {
+  background: rgb(31 111 214 / 8%);
+  border-color: #1f6fd6;
+}
