@@ -48,7 +48,7 @@ def test_search_returns_groups_with_sources(api: Api) -> None:
     assert body["total"] == 1
     [result] = body["results"]
     assert (result["title"], result["setting_count"]) == ("Pitnacree Ferryman", 1)
-    assert result["settings"][0]["source"] == "Guards, p. 35 (partial copy)"
+    assert result["settings"][0]["source"] == "Loose sheet"
     loose = api.client.get("/api/search", params={"source": "loose"}).json()
     assert loose["results"][0]["settings"][0]["source"] == "Loose sheet"
 
@@ -61,7 +61,7 @@ def test_search_returns_groups_with_sources(api: Api) -> None:
         {"offset": -1},
         {"offset": 10**30},
         {"parts": "many"},
-        {"book_id": 10**30},
+        {"book_id": "1"},
         {"q": "a\x00"},
         {"composer": "\x00"},
         {"source": "elsewhere"},
@@ -74,8 +74,8 @@ def test_bad_search_values_are_422(api: Api, params: dict[str, str]) -> None:
 
 def test_facets_and_books(api: Api) -> None:
     assert api.client.get("/api/facets").json()["composers"] == ["Ann Gray"]
-    [book] = api.client.get("/api/books").json()
-    assert (book["title"], book["is_partial"], book["pages"]) == ("Guards", True, ["35"])
+    # Pictures are not books.
+    assert api.client.get("/api/books").json() == []
 
 
 def test_tune_detail_has_segments_and_suggestions(api: Api) -> None:

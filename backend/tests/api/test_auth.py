@@ -16,6 +16,8 @@ ROUTES = [
     ("GET", "/api/search"),
     ("GET", "/api/facets"),
     ("GET", "/api/books"),
+    ("GET", "/api/books/" + "a" * 64),
+    ("PUT", "/api/books/" + "a" * 64 + "/name"),
     ("GET", "/api/tunes/1"),
     ("PATCH", "/api/tunes/1"),
     ("PUT", "/api/tunes/1/identity"),
@@ -87,7 +89,7 @@ def test_everything_is_closed_without_a_session(locked: Locked, method: str, pat
 def test_routes_are_all_covered(locked: Locked) -> None:
     """A new route must be added to ROUTES, or be deliberately public."""
     public = {"/api/session", "/api/drive/callback", "/{path:path}"}
-    tested = {re.sub(r"/\d+", "/{id}", path) for _, path in ROUTES}
+    tested = {re.sub(r"/(\d+|a{64})(?=/|$)", "/{id}", path) for _, path in ROUTES}
     found = {
         re.sub(r"\{[a-z_]+_id\}", "{id}", route.path)  # type: ignore[attr-defined]
         for route in locked.client.app.routes  # type: ignore[attr-defined]

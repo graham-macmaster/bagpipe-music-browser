@@ -22,6 +22,7 @@ export function tune(extra: Partial<TuneDetail> = {}): TuneDetail {
     reviewed: false,
     flags: [],
     source: "Guards, p. 4",
+    book: null,
   };
   return {
     ...base,

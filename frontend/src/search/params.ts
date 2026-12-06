@@ -5,7 +5,7 @@ export interface AppSearch {
   time?: string;
   composer?: string;
   parts?: number;
-  book?: number | "loose";
+  book?: string; // a book's id, or "loose"
   checked?: boolean;
   tune?: number;
   stand?: boolean;
@@ -27,6 +27,9 @@ const whole = (value: unknown, max: number) =>
     ? value
     : undefined;
 
+export const bookId = (value: unknown) =>
+  typeof value === "string" && /^[0-9a-f]{64}$/.test(value) ? value : undefined;
+
 /** Keeps only usable values, since an address can be typed or out of date. */
 export function parseSearch(raw: Record<string, unknown>): AppSearch {
   const found: AppSearch = {
@@ -35,7 +38,7 @@ export function parseSearch(raw: Record<string, unknown>): AppSearch {
     time: text(raw.time),
     composer: text(raw.composer),
     parts: whole(raw.parts, 40),
-    book: raw.book === "loose" ? "loose" : whole(raw.book, MAX_ID),
+    book: raw.book === "loose" ? "loose" : bookId(raw.book),
     checked: typeof raw.checked === "boolean" ? raw.checked : undefined,
     tune: whole(raw.tune, MAX_ID),
     stand: raw.stand === true ? true : undefined,

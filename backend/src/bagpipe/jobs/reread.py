@@ -50,7 +50,7 @@ def chosen(
     *,
     page_ids: list[int] | None = None,
     flagged: bool = False,
-    book_id: int | None = None,
+    book_id: str | None = None,
     job_id: int | None = None,
     older: bool = False,
 ) -> list[int]:
@@ -61,7 +61,7 @@ def chosen(
     elif flagged:
         query = query.where(Page.id.in_([p.page_id for p in flags.pages(session, user_id)]))
     elif book_id is not None:
-        query = query.where(Page.book_id == book_id)
+        query = query.where(Page.source_sha256 == book_id)
     elif job_id is not None:
         job = session.get(Job, job_id)
         if job is None or job.user_id != user_id:

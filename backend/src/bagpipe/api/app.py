@@ -31,16 +31,16 @@ from bagpipe.extraction.split import crop_rect
 from bagpipe.extraction.types import Box
 from bagpipe.jobs.queue import Queue
 from bagpipe.jobs.state import Context
-from bagpipe.library import flags
+from bagpipe.library import flags, shelf
 from bagpipe.library import search as library_search
 from bagpipe.library.db import local_user
 from bagpipe.library.edit import update_tune
 from bagpipe.library.files import Files
 from bagpipe.library.identity import dismiss_suggestion, own_tune, set_identity
 from bagpipe.library.models import (
-    Book,
     IdentitySuggestion,
     Page,
+    Segment,
     SourceFile,
     Tune,
     TuneIdentity,
@@ -54,6 +54,7 @@ from bagpipe.storage.rebuild import SourceGone, rebuild
 LOCAL_HOSTS = ("localhost", "127.0.0.1")
 Problem = Literal["missing", "reconnect", "offline"]
 Id = Annotated[int, PathParam(ge=1, le=schemas.MAX_ID)]
+BookId = Annotated[str, PathParam(pattern=schemas.BOOK_ID)]
 
 
 def _problem(error: StorageError) -> Problem:
@@ -186,13 +187,14 @@ def create_app(
             .order_by(IdentitySuggestion.score.desc(), IdentitySuggestion.id)
         )
         segments, problem = _segments(session, files, tune)
+        books = shelf.shelf(session, user_id)
         return schemas.TuneDetail(
-            **schemas.Setting.of(tune).model_dump(),
+            **schemas.Setting.of(tune, books).model_dump(),
             segments=segments,
             problem=problem,
             rebuildable=_rebuildable(session, user_id, tune),
             settings=[
-                schemas.Setting.of(t)
+                schemas.Setting.of(t, books)
                 for t in session.scalars(
                     select(Tune)
                     .where(Tune.user_id == user_id, Tune.identity_id == tune.identity_id)
@@ -218,6 +220,7 @@ def create_app(
         total, groups = library_search.search(
             session, user_id, library_search.Query(**params.model_dump())
         )
+        books = shelf.shelf(session, user_id)
         return schemas.Results(
             total=total,
             results=[
@@ -227,7 +230,7 @@ def create_app(
                     composer=g.identity.composer,
                     tune_type=g.identity.tune_type,
                     setting_count=g.setting_count,
-                    settings=[schemas.Setting.of(t) for t in g.settings],
+                    settings=[schemas.Setting.of(t, books) for t in g.settings],
                 )
                 for g in groups
             ],
@@ -239,26 +242,49 @@ def create_app(
 
     @app.get("/api/books")
     def books(session: Db) -> list[schemas.BookOut]:
-        found = session.scalars(
-            select(Book).where(Book.user_id == user_id).order_by(Book.title, Book.volume, Book.id)
+        return [
+            schemas.BookOut(id=b.id, name=b.name, pages=b.pages, tunes=b.tunes)
+            for b in shelf.shelf(session, user_id).values()
+        ]
+
+    def opened(session: Session, book_id: str) -> schemas.BookDetail:
+        pages = shelf.pages_of(session, user_id, book_id)
+        found = session.execute(
+            select(Segment, Tune)
+            .join(Tune, Tune.id == Segment.tune_id)
+            .where(Segment.page_id.in_([p.id for p in pages]))
+            .order_by(Segment.y0, Segment.x0, Tune.id)
         )
-        result = []
-        for book in found:
-            numbers = session.scalars(
-                select(Page.printed_page_number).where(Page.book_id == book.id)
+        tunes: dict[int, list[schemas.BookTune]] = {}
+        for segment, tune in found:
+            box = (segment.x0, segment.y0, segment.x1, segment.y1)
+            tunes.setdefault(segment.page_id, []).append(
+                schemas.BookTune(id=tune.id, title=tune.title, box=box)
             )
-            held = sorted({n for n in numbers if n}, key=lambda n: (len(n), n))
-            result.append(
-                schemas.BookOut(
-                    id=book.id,
-                    title=book.title,
-                    editor=book.editor,
-                    volume=book.volume,
-                    is_partial=book.is_partial,
-                    pages=held,
+        return schemas.BookDetail(
+            id=book_id,
+            name=shelf.shelf(session, user_id)[book_id].name,
+            pages=[
+                schemas.BookPage(
+                    page_id=p.id,
+                    number=p.source_page,
+                    printed=p.printed_page_number,
+                    tunes=tunes.get(p.id, []),
                 )
-            )
-        return result
+                for p in pages
+            ],
+        )
+
+    @app.get("/api/books/{book_id}")
+    def book(session: Db, book_id: BookId) -> schemas.BookDetail:
+        return opened(session, book_id)
+
+    @app.put("/api/books/{book_id}/name")
+    def name_book(session: Db, book_id: BookId, new: schemas.NewName) -> schemas.BookDetail:
+        shelf.rename(session, user_id, book_id, new.name)
+        session.commit()
+        auto.changed()
+        return opened(session, book_id)
 
     @app.get("/api/tunes/{tune_id}")
     def tune(session: Db, tune_id: Id) -> schemas.TuneDetail:

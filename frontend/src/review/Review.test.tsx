@@ -91,14 +91,14 @@ describe("Reading again", () => {
   it("offers older pages and books on the add screen", async () => {
     const calls = library({
       "GET /api/books": () =>
-        json([{ id: 5, title: "Guards", volume: null, is_partial: false }]),
+        json([{ id: "b".repeat(64), name: "Guards", pages: 12, tunes: 3 }]),
     });
     showApp("/?view=add");
-    await userEvent.selectOptions(await screen.findByLabelText("Which pages?"), "book:5");
+    await userEvent.selectOptions(await screen.findByLabelText("Which pages?"), `book:${"b".repeat(64)}`);
     await userEvent.click(screen.getByRole("button", { name: "See the cost" }));
     await screen.findByText(/about \$0\.03/);
     expect(calls.find((c) => c.url.pathname === "/api/rereads/plan")?.body).toEqual({
-      book_id: 5,
+      book_id: "b".repeat(64),
     });
   });
 });

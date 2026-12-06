@@ -13,6 +13,7 @@ export interface Setting {
   reviewed: boolean;
   flags: string[];
   source: string;
+  book: { id: string; page: number } | null; // where it starts on the shelf
 }
 
 export interface Result {
@@ -62,10 +63,29 @@ export interface FlaggedPage {
 }
 
 export interface BookOut {
+  id: string;
+  name: string;
+  pages: number;
+  tunes: number;
+}
+
+export interface BookTune {
   id: number;
   title: string;
-  volume: string | null;
-  is_partial: boolean;
+  box: Rect;
+}
+
+export interface BookPage {
+  page_id: number;
+  number: number; // the page of the file
+  printed: string | null;
+  tunes: BookTune[];
+}
+
+export interface BookDetail {
+  id: string;
+  name: string;
+  pages: BookPage[];
 }
 
 export interface Facets {
@@ -131,7 +151,7 @@ export interface Plan {
 
 export type Selection =
   | { page_ids: number[] }
-  | { book_id: number }
+  | { book_id: string }
   | { job_id: number }
   | { older: true };
 

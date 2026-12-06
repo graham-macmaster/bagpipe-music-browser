@@ -3,7 +3,7 @@ import { useState } from "react";
 
 import { getJson } from "../api/client";
 import type { BookOut, Facets } from "../api/types";
-import { bookName, typeName } from "../format";
+import { typeName } from "../format";
 import type { AppSearch } from "./params";
 
 type Option = [value: string, label: string];
@@ -87,14 +87,12 @@ export function Filters(props: { search: AppSearch; update: (patch: AppSearch) =
         />
         <Choice
           label="Book"
-          value={String(search.book ?? "")}
+          value={search.book ?? ""}
           options={[
-            ...(books ?? []).map((b): Option => [String(b.id), bookName(b)]),
+            ...(books ?? []).map((b): Option => [b.id, b.name]),
             ["loose", "Loose sheets only"],
           ]}
-          onChange={(book) =>
-            update({ book: book === "loose" ? "loose" : book ? Number(book) : undefined })
-          }
+          onChange={(book) => update({ book })}
         />
         <Choice
           label="Checked"

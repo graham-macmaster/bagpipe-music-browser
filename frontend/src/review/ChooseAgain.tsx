@@ -23,17 +23,14 @@ export function ChooseAgain() {
               <option value="older">Read by an older method</option>
               {books.data?.map((book) => (
                 <option key={book.id} value={`book:${book.id}`}>
-                  {book.title}
-                  {book.volume ? `, vol. ${book.volume}` : ""}
+                  {book.name}
                 </option>
               ))}
             </select>
           </label>
           <button
             onClick={() =>
-              setSelection(
-                which === "older" ? { older: true } : { book_id: Number(which.slice(5)) },
-              )
+              setSelection(which === "older" ? { older: true } : { book_id: which.slice(5) })
             }
           >
             See the cost

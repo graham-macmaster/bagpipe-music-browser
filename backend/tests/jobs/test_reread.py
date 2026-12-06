@@ -165,4 +165,4 @@ def test_selections(world: World) -> None:
         assert reread.chosen(session, user, "v2", older=True) == ids
         assert reread.chosen(session, user, "v1", older=True) == []
         assert reread.chosen(session, user, "v2", job_id=job_id) == ids
-        assert reread.chosen(session, user, "v2", book_id=999) == []
+        assert reread.chosen(session, user, "v2", book_id="9" * 64) == []

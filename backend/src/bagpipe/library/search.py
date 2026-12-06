@@ -9,6 +9,7 @@ from sqlalchemy.orm import InstrumentedAttribute, Session, selectinload
 
 from bagpipe.library.matching import title_key
 from bagpipe.library.models import Page, Segment, Tune, TuneIdentity
+from bagpipe.library.shelf import shelf
 
 _SIMILAR = 0.45
 
@@ -21,8 +22,8 @@ class Query:
     tune_type: str | None = None
     time_signature: str | None = None
     parts: int | None = None
-    book_id: int | None = None
-    source: str | None = None  # "book", "loose" or "unknown"
+    book_id: str | None = None  # a book on the shelf
+    source: str | None = None  # "book" or "loose"
     reviewed: bool | None = None
     limit: int = 50
     offset: int = 0
@@ -35,7 +36,7 @@ class Group:
     setting_count: int
 
 
-def _filters(user_id: int, query: Query) -> list[ColumnElement[bool]]:
+def _filters(session: Session, user_id: int, query: Query) -> list[ColumnElement[bool]]:
     found: list[ColumnElement[bool]] = [Tune.user_id == user_id]
     if query.composer:
         found.append(Tune.composer.icontains(query.composer, autoescape=True))
@@ -44,11 +45,19 @@ def _filters(user_id: int, query: Query) -> list[ColumnElement[bool]]:
         (Tune.tune_type, query.tune_type),
         (Tune.time_signature, query.time_signature),
         (Tune.parts, query.parts),
-        (Tune.book_id, query.book_id),
-        (Tune.attribution, query.source),
         (Tune.reviewed, query.reviewed),
     )
     found += [column == value for column, value in exact if value is not None and value != ""]
+    on = select(Segment.tune_id).join(Page, Page.id == Segment.page_id)
+    on = on.where(Page.user_id == user_id)
+    if query.book_id:
+        found.append(Tune.id.in_(on.where(Page.source_sha256 == query.book_id)))
+    if query.source:
+        # By the page a tune starts on, as its label is.
+        booked = Tune.id.in_(
+            on.where(Segment.position == 0, Page.source_sha256.in_(list(shelf(session, user_id))))
+        )
+        found.append(booked if query.source == "book" else ~booked)
     return found
 
 
@@ -57,7 +66,7 @@ def search(session: Session, user_id: int, query: Query) -> tuple[int, list[Grou
     key = title_key(query.q)
     if query.q.strip() and not key:
         return 0, []
-    filters = _filters(user_id, query)
+    filters = _filters(session, user_id, query)
     score: ColumnElement[float] = literal(0.0)
     if key:
         score = func.word_similarity(key, Tune.search_text)
@@ -85,7 +94,6 @@ def search(session: Session, user_id: int, query: Query) -> tuple[int, list[Grou
         select(Tune)
         .where(*filters, Tune.identity_id.in_(ids))
         .options(
-            selectinload(Tune.book),
             selectinload(Tune.segments).selectinload(Segment.page).selectinload(Page.parent),
         )
         .order_by(Tune.id)

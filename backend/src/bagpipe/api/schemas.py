@@ -1,12 +1,15 @@
 """Request and response shapes."""
 
+from collections.abc import Mapping
 from typing import Annotated, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictBool, StrictInt
 
 from bagpipe.library.models import Tune
+from bagpipe.library.shelf import ShelfBook
 
 MAX_ID = 2**31 - 1
+BOOK_ID = r"^[0-9a-f]{64}$"
 
 
 def no_nul(value: str) -> str:
@@ -29,8 +32,8 @@ class SearchParams(Request):
     tune_type: Text | None = None
     time_signature: Text | None = None
     parts: int | None = Field(None, ge=1, le=MAX_ID)
-    book_id: int | None = Field(None, ge=1, le=MAX_ID)
-    source: Literal["book", "loose", "unknown"] | None = None
+    book_id: str | None = Field(None, pattern=BOOK_ID)
+    source: Literal["book", "loose"] | None = None
     reviewed: bool | None = None
     limit: int = Field(50, ge=1, le=200)
     offset: int = Field(0, ge=0, le=MAX_ID)
@@ -53,19 +56,22 @@ class IdentityChoice(Request):
     identity_id: int | None = Field(ge=1, le=MAX_ID)
 
 
-def source_label(tune: Tune) -> str:
-    book = tune.book
-    if book is None:
-        if tune.attribution == "loose":
-            return "Loose sheet"
-        name = tune.segments[0].page.source_name if tune.segments else "no file"
-        return f"Unknown source - {name}"
-    label = book.title
-    if book.volume and "vol" not in label.lower():
-        label += f" Vol. {book.volume}"
-    if tune.printed_page_number:
-        label += f", p. {tune.printed_page_number}"
-    return label + (" (partial copy)" if book.is_partial else "")
+class BookRef(BaseModel):
+    """Where a tune is on the shelf: the page of the file it starts on."""
+
+    id: str
+    page: int
+
+
+def _place(tune: Tune, shelf: Mapping[str, ShelfBook]) -> tuple[str, BookRef | None]:
+    page = tune.segments[0].page if tune.segments else None
+    book = shelf.get(page.source_sha256) if page else None
+    if page is None or book is None:
+        return "Loose sheet", None
+    label = f"{book.name}, p. {page.source_page}"
+    if page.printed_page_number and page.printed_page_number != str(page.source_page):
+        label += f" (printed {page.printed_page_number})"
+    return label, BookRef(id=book.id, page=page.source_page)
 
 
 class Setting(BaseModel):
@@ -81,11 +87,14 @@ class Setting(BaseModel):
     reviewed: bool
     flags: list[str]
     source: str
+    book: BookRef | None
 
     @classmethod
-    def of(cls, tune: Tune) -> "Setting":
-        values = {n: getattr(tune, n) for n in Setting.model_fields if n != "source"}
-        return cls(**values, source=source_label(tune))
+    def of(cls, tune: Tune, shelf: Mapping[str, ShelfBook]) -> "Setting":
+        derived = ("source", "book")
+        values = {n: getattr(tune, n) for n in Setting.model_fields if n not in derived}
+        source, book = _place(tune, shelf)
+        return cls(**values, source=source, book=book)
 
 
 class Result(BaseModel):
@@ -130,9 +139,30 @@ class TuneDetail(Setting):
 
 
 class BookOut(BaseModel):
+    id: str
+    name: str
+    pages: int
+    tunes: int
+
+
+class BookTune(BaseModel):
     id: int
     title: str
-    editor: str | None
-    volume: str | None
-    is_partial: bool
-    pages: list[str]  # printed page numbers held
+    box: tuple[float, float, float, float]
+
+
+class BookPage(BaseModel):
+    page_id: int
+    number: int  # the page of the file
+    printed: str | None
+    tunes: list[BookTune]
+
+
+class BookDetail(BaseModel):
+    id: str
+    name: str
+    pages: list[BookPage]
+
+
+class NewName(Request):
+    name: Text

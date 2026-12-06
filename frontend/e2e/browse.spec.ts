@@ -65,7 +65,7 @@ test("filters and switching sources", async ({ page, isMobile }) => {
   await noSidewaysScroll(page);
   await toggle.click();
   await row(page, "Sample Reel").click();
-  await expect(page.getByTestId("facts")).toContainText("Example Collection Vol. 1, p. 12");
+  await expect(page.getByTestId("facts")).toContainText("Loose sheet");
   await page.getByRole("button", { name: "Loose sheet" }).click();
   await expect(page.locator(".source")).toContainText("Loose sheet");
   await sheetShows(page);

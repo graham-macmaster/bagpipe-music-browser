@@ -80,10 +80,8 @@ def test_filters_combine_on_a_single_setting(session: Session, library: int) -> 
 
 
 def test_source_book_and_reviewed_filters(session: Session, library: int) -> None:
-    assert titles(session, library, source="book") == ["The Foxhunter"]
-    _, [group] = search(session, library, Query(source="book"))
-    book_id = group.settings[0].book_id
-    assert titles(session, library, book_id=book_id) == ["The Foxhunter"]
+    # Pictures are not books; tests/api/test_books.py filters by real ones.
+    assert titles(session, library, source="book") == []
     assert titles(session, library, reviewed=True) == []
     assert len(titles(session, library, reviewed=False)) == 3
 

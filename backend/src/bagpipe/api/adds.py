@@ -95,7 +95,7 @@ class PageSelection(schemas.Request):
         None, min_length=1, max_length=10_000
     )
     flagged: Literal[True] | None = None
-    book_id: int | None = Field(None, ge=1, le=schemas.MAX_ID)
+    book_id: str | None = Field(None, pattern=schemas.BOOK_ID)
     job_id: int | None = Field(None, ge=1, le=schemas.MAX_ID)
     older: Literal[True] | None = None
 

@@ -22,6 +22,7 @@ function setting(id: number, extra: Partial<Setting> = {}): Setting {
     reviewed: true,
     flags: [],
     source: "Loose sheet",
+    book: null,
     ...extra,
   };
 }
@@ -42,7 +43,7 @@ function stub(search: Handler) {
     "GET /api/search": search,
     "GET /api/facets": () =>
       json({ composers: ["Ann Gray"], tune_types: ["slow_air"], time_signatures: [], parts: [4] }),
-    "GET /api/books": () => json([{ id: 3, title: "Guards", volume: "1", is_partial: true }]),
+    "GET /api/books": () => json([{ id: "a".repeat(64), name: "Guards", pages: 12, tunes: 3 }]),
   });
 }
 
@@ -94,9 +95,9 @@ describe("search screen", () => {
     const router = show();
     await screen.findByRole("option", { name: "Slow air" });
     await userEvent.selectOptions(screen.getByLabelText("Type"), "slow_air");
-    await userEvent.selectOptions(screen.getByLabelText("Book"), "Guards Vol. 1");
+    await userEvent.selectOptions(screen.getByLabelText("Book"), "Guards");
     await waitFor(() =>
-      expect(router.state.location.search).toEqual({ type: "slow_air", book: 3 }),
+      expect(router.state.location.search).toEqual({ type: "slow_air", book: "a".repeat(64) }),
     );
     await userEvent.selectOptions(screen.getByLabelText("Book"), "Loose sheets only");
     await waitFor(() =>

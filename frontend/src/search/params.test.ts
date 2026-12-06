@@ -13,7 +13,9 @@ describe("search parameters", () => {
     expect(
       parseSearch({ q: 6, time: "6/8", parts: 4, book: "loose", checked: false, tune: 3 }),
     ).toEqual({ q: "6", time: "6/8", parts: 4, book: "loose", checked: false, tune: 3 });
-    expect(parseSearch({ book: 2, stand: true })).toEqual({ book: 2, stand: true });
+    const book = "a".repeat(64);
+    expect(parseSearch({ book, stand: true })).toEqual({ book, stand: true });
+    expect(parseSearch({ book: 2 })).toEqual({});
   });
 
   it("toQuery maps each filter", () => {
@@ -24,7 +26,7 @@ describe("search parameters", () => {
         time: "2/2",
         composer: "Ann Gray",
         parts: 4,
-        book: 7,
+        book: "7",
         checked: false,
         tune: 9,
         stand: true,
