@@ -675,3 +675,14 @@ button:disabled {
   background: rgb(31 111 214 / 8%);
   border-color: #1f6fd6;
 }
+.rename {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.rename input {
+  flex: 1 1 12rem;
+  min-width: 0;
+}

@@ -63,7 +63,17 @@ export function TunePane({ tuneId, search, update }: PaneProps) {
     if (toList) history.go(-toList);
     else update({ tune: undefined, stand: undefined }); // opened straight from an address
   };
-  const back = (
+  // Opened from a page: on every width, as the book is nowhere else on screen.
+  const back = search.open ? (
+    <button
+      onClick={() => {
+        if (history.location.state.toList) backToResults();
+        else update({ view: "books", tune: undefined, stand: undefined });
+      }}
+    >
+      Back to the book
+    </button>
+  ) : (
     <button className="back" onClick={backToResults}>
       Back to results
     </button>
@@ -122,6 +132,19 @@ export function TunePane({ tuneId, search, update }: PaneProps) {
               {toggle("page", "Whole page")}
               <button onClick={() => setEditing(true)}>Edit details</button>
               <button onClick={openStand}>Full screen</button>
+              {tune.book && (
+                <button
+                  onClick={() => {
+                    const { id: open, page } = tune.book!;
+                    update(
+                      { view: "books", open, page, tune: undefined, stand: undefined },
+                      { replace: false },
+                    );
+                  }}
+                >
+                  Open in book
+                </button>
+              )}
               {tune.pdf_available && (
                 <a className="button" href={`/api/tunes/${tune.id}/pdf`} target="_blank">
                   Open PDF

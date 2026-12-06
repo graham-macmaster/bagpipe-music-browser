@@ -74,6 +74,23 @@ describe("tune pane", () => {
     await waitFor(() => expect(router.state.location.search).toEqual({ q: "fox" }));
   });
 
+  it("opens the book at the page the tune starts on", async () => {
+    const id = "a".repeat(64);
+    stubLibrary([tune({ book: { id, page: 4 } })]);
+    const { router } = showApp("/?tune=1");
+    await userEvent.click(await screen.findByRole("button", { name: "Open in book" }));
+    await waitFor(() =>
+      expect(router.state.location.search).toEqual({ view: "books", open: id, page: 4 }),
+    );
+  });
+
+  it("offers no book for a loose sheet", async () => {
+    stubLibrary([tune()]);
+    showApp("/?tune=1");
+    await heading("Foxhunter");
+    expect(screen.queryByRole("button", { name: "Open in book" })).toBeNull();
+  });
+
   it("goes back through history, so the browser's back button is not left behind", async () => {
     const first = tune();
     const second = tune({ id: 2, title: "Ferryman", source: "Loose sheet" });

@@ -16,6 +16,8 @@ import type { AppSearch } from "./params";
 import { ResultList } from "./ResultList";
 
 const TYPING_PAUSE = 200;
+// Going anywhere but a tune on its pages leaves the book behind.
+const NO_BOOK = { open: undefined, page: undefined };
 
 export function SearchScreen() {
   const search: AppSearch = useSearch({ strict: false });
@@ -76,10 +78,7 @@ export function SearchScreen() {
           <Filters search={search} update={update} />
           <button
             onClick={() =>
-              update(
-                { view: "books", tune: undefined, open: undefined, page: undefined },
-                { replace: false },
-              )
+              update({ view: "books", tune: undefined, ...NO_BOOK }, { replace: false })
             }
           >
             Books
@@ -88,7 +87,7 @@ export function SearchScreen() {
         <ResultList
           search={search}
           choose={(tune) =>
-            update({ tune, view: undefined, open: undefined, page: undefined }, { replace: false })
+            update({ tune, view: undefined, ...NO_BOOK }, { replace: false })
           }
           clear={() => {
             setText("");
@@ -103,7 +102,9 @@ export function SearchScreen() {
         {!!flags?.length && (
           <button
             className="more"
-            onClick={() => update({ view: "flagged", tune: undefined }, { replace: false })}
+            onClick={() =>
+              update({ view: "flagged", tune: undefined, ...NO_BOOK }, { replace: false })
+            }
           >
             Flagged pages ({flags.length})
           </button>
@@ -112,7 +113,10 @@ export function SearchScreen() {
           <button
             className="more"
             onClick={() =>
-              update({ view: "review", proposal: undefined, tune: undefined }, { replace: false })
+              update(
+                { view: "review", proposal: undefined, tune: undefined, ...NO_BOOK },
+                { replace: false },
+              )
             }
           >
             To review ({proposals.length})
@@ -120,7 +124,7 @@ export function SearchScreen() {
         )}
         <DriveStatus
           failed={search.drive === "failed"}
-          add={() => update({ view: "add", tune: undefined }, { replace: false })}
+          add={() => update({ view: "add", tune: undefined, ...NO_BOOK }, { replace: false })}
         />
       </aside>
       <main className="pane">
@@ -131,7 +135,7 @@ export function SearchScreen() {
             page={search.page ?? 1}
             turn={(page) => update({ page })}
             openTune={(tune) => update({ tune, view: undefined }, { replace: false })}
-            back={() => update({ open: undefined, page: undefined })}
+            back={() => update(NO_BOOK)}
           />
         ) : search.view === "books" ? (
           <BookList

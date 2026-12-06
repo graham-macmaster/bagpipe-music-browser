@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import { ApiError } from "../api/client";
 import { imageUrl } from "../tune/SheetView";
+import { BookName } from "./BookName";
 import { Page } from "./Page";
 import { useBook } from "./useBooks";
 
@@ -83,7 +84,7 @@ export function BookReader({ id, page: asked, turn, openTune, back }: Props) {
     <div className="reader">
       <header>
         {backButton}
-        <h1>{book.name}</h1>
+        <BookName id={book.id} name={book.name} />
       </header>
       <Page
         key={shown.page_id}

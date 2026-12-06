@@ -150,6 +150,60 @@ describe("books", () => {
     expect(screen.queryByText(/cannot be shown/)).toBeNull();
   });
 
+  it("can be renamed, and the new name shows everywhere", async () => {
+    let name = "Guards";
+    const calls = library({
+      [`GET /api/books/${ID}`]: () => json({ ...book, name }),
+      [`PUT /api/books/${ID}/name`]: (_, body) => {
+        name = (body as { name: string }).name;
+        return json({ ...book, name });
+      },
+    });
+    showApp(at(1));
+    await shows(1);
+    await press("Rename");
+    const field = screen.getByRole("textbox", { name: "Book name" });
+    expect(field).toHaveValue("Guards");
+    const before = calls.filter((c) => c.url.pathname === "/api/search").length;
+    await userEvent.clear(field);
+    await userEvent.type(field, "Pipe Major's{Enter}");
+    await screen.findByRole("heading", { name: "Pipe Major's" });
+    expect(calls.find((c) => c.method === "PUT")?.body).toEqual({ name: "Pipe Major's" });
+    await waitFor(() => {
+      expect(calls.filter((c) => c.url.pathname === "/api/search").length).toBeGreaterThan(before);
+    });
+  });
+
+  it.each(["Cancel", "{Escape}"])("send nothing when renaming ends with %s", async (how) => {
+    const calls = library();
+    showApp(at(1));
+    await shows(1);
+    await press("Rename");
+    await userEvent.type(screen.getByRole("textbox", { name: "Book name" }), "x");
+    if (how === "Cancel") await press("Cancel");
+    else await userEvent.keyboard(how);
+    expect(screen.queryByRole("textbox", { name: "Book name" })).toBeNull();
+    expect(calls.some((c) => c.method === "PUT")).toBe(false);
+  });
+
+  it("are returned to, at the same page, from a tune opened on it", async () => {
+    library();
+    const { router } = showApp(at(3));
+    await userEvent.click(await screen.findByRole("button", { name: "Foxhunter" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Back to the book" }));
+    await shows(3);
+    expect(router.state.location.search).toEqual({ view: "books", open: ID, page: 3 });
+  });
+
+  it("are forgotten once a tune is chosen from the list", async () => {
+    library();
+    const { router } = showApp(at(3));
+    await shows(3);
+    await userEvent.click(screen.getByRole("button", { name: /Row Foxhunter/ }));
+    await screen.findByRole("button", { name: "Back to results" });
+    expect(router.state.location.search).toEqual({ tune: 1 });
+  });
+
   it("leave the arrow keys to whatever is being typed in", async () => {
     vi.stubGlobal("innerWidth", 1280);
     library();
