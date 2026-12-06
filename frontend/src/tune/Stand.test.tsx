@@ -60,6 +60,14 @@ describe("music stand", () => {
     expect(counter()).toBe("page 1 of 2");
   });
 
+  it("does not turn for a drag while zoomed in, which is panning", () => {
+    vi.stubGlobal("visualViewport", Object.assign(new EventTarget(), { scale: 2 }));
+    show();
+    expect(surface()).toHaveAttribute("data-zoomed", "true");
+    pointer([600, 300], [300, 310]);
+    expect(counter()).toBe("page 1 of 2");
+  });
+
   it("fades the controls after 3 seconds and brings them back on a middle tap", () => {
     vi.useFakeTimers();
     vi.stubGlobal("innerWidth", 900);

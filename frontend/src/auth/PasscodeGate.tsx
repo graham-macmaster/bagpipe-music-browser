@@ -2,10 +2,12 @@ import { useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, type ReactNode, useCallback, useEffect, useState } from "react";
 
 import { ApiError, getJson, onUnauthorized, send } from "../api/client";
+import { useZoomed } from "../tune/gestures";
 
 type Status = "checking" | "unreachable" | "locked" | "open";
 
 export function PasscodeGate({ children }: { children: ReactNode }) {
+  const zoomed = useZoomed();
   const [status, setStatus] = useState<Status>("checking");
   // Once shown, the app stays mounted so that nothing typed is lost.
   const [shown, setShown] = useState(false);
@@ -31,7 +33,7 @@ export function PasscodeGate({ children }: { children: ReactNode }) {
   return (
     <>
       {shown && (
-        <div className="app" inert={status !== "open"}>
+        <div className="app" data-zoomed={zoomed} inert={status !== "open"}>
           {children}
         </div>
       )}

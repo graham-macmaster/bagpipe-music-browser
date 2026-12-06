@@ -123,6 +123,20 @@ describe("books", () => {
     expect(router.state.location.search).toEqual({ view: "books", open: ID, page: 4 });
   });
 
+  it("do not turn for a drag while zoomed in, which is panning", async () => {
+    vi.stubGlobal("visualViewport", Object.assign(new EventTarget(), { scale: 2 }));
+    library();
+    showApp(at(3));
+    await shows(3);
+    const leaf = screen.getByTestId("leaf");
+    expect(leaf).toHaveAttribute("data-zoomed", "true");
+    const finger = (clientX: number) => ({ clientX, clientY: 300, isPrimary: true });
+    fireEvent.pointerDown(leaf, finger(600));
+    fireEvent.pointerUp(leaf, finger(300));
+    await new Promise((done) => setTimeout(done, 20));
+    await shows(3);
+  });
+
   it("show the last page for a page past the end", async () => {
     library();
     showApp(at(99));

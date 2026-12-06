@@ -1,7 +1,7 @@
 import { type PointerEvent, type RefObject, useEffect, useRef, useState } from "react";
 
 import type { Segment } from "../api/types";
-import { swiped, TAP } from "./gestures";
+import { swiped, TAP, useZoomed } from "./gestures";
 import { imageUrl, Sheet, SheetMissing } from "./SheetView";
 
 const FADE_AFTER = 3000;
@@ -105,13 +105,15 @@ export function Stand({ segments, onClose }: { segments: Segment[]; onClose: () 
     return () => window.removeEventListener("keydown", onKey);
   }, [last, onClose]);
 
+  const zoomed = useZoomed();
+
   function release(event: PointerEvent) {
     const from = start.current;
     start.current = null;
     if (!from || !event.isPrimary) return;
     const dx = event.clientX - from.x;
     const dy = event.clientY - from.y;
-    const by = swiped(dx, dy);
+    const by = zoomed ? 0 : swiped(dx, dy);
     if (by) return turn(by);
     if (Math.abs(dx) > TAP || Math.abs(dy) > TAP) return;
     if (event.clientX < window.innerWidth / 3) return turn(-1);
@@ -126,6 +128,7 @@ export function Stand({ segments, onClose }: { segments: Segment[]; onClose: () 
       <div
         className="stand-surface"
         data-testid="surface"
+        data-zoomed={zoomed}
         onPointerDown={(event) => {
           if (event.isPrimary) start.current = { x: event.clientX, y: event.clientY };
         }}

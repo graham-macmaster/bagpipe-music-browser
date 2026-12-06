@@ -2,7 +2,7 @@ import { type PointerEvent, useRef, useState } from "react";
 
 import { ApiError, getJson } from "../api/client";
 import type { BookPage, Rect } from "../api/types";
-import { swiped, TAP } from "../tune/gestures";
+import { swiped, TAP, useZoomed } from "../tune/gestures";
 import { imageUrl } from "../tune/SheetView";
 
 const percent = (fraction: number) => `${fraction * 100}%`;
@@ -37,6 +37,7 @@ export function Page({ page, label, turn, openTune }: Props) {
   const start = useRef<{ x: number; y: number }>(null);
   const dragged = useRef(false); // a drag must not also press the button it began on
   const url = imageUrl(page.page_id);
+  const zoomed = useZoomed();
 
   function release(event: PointerEvent) {
     const from = start.current;
@@ -45,7 +46,7 @@ export function Page({ page, label, turn, openTune }: Props) {
     const dx = event.clientX - from.x;
     const dy = event.clientY - from.y;
     dragged.current = Math.abs(dx) > TAP || Math.abs(dy) > TAP;
-    const by = swiped(dx, dy);
+    const by = zoomed ? 0 : swiped(dx, dy);
     if (by) turn(by);
   }
 
@@ -53,6 +54,7 @@ export function Page({ page, label, turn, openTune }: Props) {
     <div
       className="leaf"
       data-testid="leaf"
+      data-zoomed={zoomed}
       onPointerDown={(event) => {
         dragged.current = false;
         if (event.isPrimary) start.current = { x: event.clientX, y: event.clientY };

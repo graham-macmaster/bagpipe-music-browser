@@ -706,3 +706,12 @@ button:disabled {
     flex-basis: 100%;
   }
 }
+
+/* Zoomed in, a finger moves the view about; touch-action must allow it. */
+.stand-surface[data-zoomed="true"],
+.leaf[data-zoomed="true"] {
+  touch-action: auto;
+}
+.app[data-zoomed="true"] :is(.list, .pane) {
+  overscroll-behavior: auto;
+}
