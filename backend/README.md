@@ -53,9 +53,10 @@ The API is described at `http://127.0.0.1:8000/docs`, for example:
          -H 'content-type: application/json' -d '{"parts": 4}'
 
 Search accepts `q`, `composer`, `tune_type`, `time_signature`, `parts`, `book_id`,
-`source` (`book`, `loose`, `unknown`), `reviewed`, `limit` and `offset`. The same
+`source` (`book`, `loose`), `reviewed`, `limit` and `offset`. The same
 tune from several sources is one result. `/api/facets` and `/api/books` list what
-can be filtered on; `/api/tunes/{id}/pdf` returns the sheet music.
+can be filtered on; `/api/tunes/{id}/pdf` returns the sheet music. A `book_id` is
+the one `/api/books` gives; `source` is `book` or `loose` by where the tune starts.
 
 - The library holds metadata only and reads files from the output folder, so keep
   the folder where it was when you loaded it. If you move it, load it again.
@@ -146,6 +147,20 @@ $10). Nothing is spent until you press **Add**. A copy of each file goes to
 - Only one `serve` at a time does the reading.
 - Files being worked on are held in `~/.local/share/bagpipe/work`
   (`BAGPIPE_WORK_DIR` moves it). It holds copyrighted music.
+
+### Books
+
+A PDF of 10 pages or more is a book. **Books** lists them; open one to leaf through
+every page as printed. Turn with the buttons, a swipe or the arrow keys, type a
+page number, or take a **Random page** (one with a tune on it). Tap a tune to open
+it, and **Back to the book** returns to the page. **Open in book** on a tune goes
+to the page it starts on.
+
+"Page 5 of 90" counts pages of the PDF; the number printed on the page is shown
+beside it when it differs. **Rename** changes a book's name, and an empty name
+brings back the suggested one: the title most often read from its pages, else the
+file name. Tunes from shorter files and pictures show as loose sheets. Drive
+folders are laid out from what was read on each page and renaming leaves them be.
 
 ### When something was read wrongly
 

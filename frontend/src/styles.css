@@ -610,6 +610,7 @@ button:disabled {
   flex-direction: column;
   height: 100%;
   min-height: 20rem;
+  container-type: inline-size;
 }
 .reader header {
   display: flex;
@@ -635,13 +636,19 @@ button:disabled {
   gap: 0.5rem;
   padding: 0.75rem;
 }
+.turner {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
 .position {
   display: inline-flex;
+  white-space: nowrap;
   align-items: center;
   gap: 0.4rem;
 }
 .position input {
-  width: 5rem;
+  width: 4.5rem;
   text-align: center;
 }
 .leaf {
@@ -685,4 +692,17 @@ button:disabled {
 .rename input {
   flex: 1 1 12rem;
   min-width: 0;
+}
+/* Too narrow for a name between two buttons: give it its own line. */
+@container (max-width: 36rem) {
+  .reader header {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+  .reader h1,
+  .rename {
+    order: 1;
+    flex-basis: 100%;
+  }
 }

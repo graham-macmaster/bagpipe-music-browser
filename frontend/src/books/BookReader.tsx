@@ -94,25 +94,26 @@ export function BookReader({ id, page: asked, turn, openTune, back }: Props) {
         openTune={openTune}
       />
       <footer>
-        <button disabled={number === 1} onClick={() => go(number - 1)}>
-          Previous
-        </button>
-        <span className="position">
-          <PageNumber page={number} jump={go} />
-          <span>of {count}</span>
-          {shown.printed && shown.printed !== String(number) && (
-            <span>(printed {shown.printed})</span>
-          )}
-        </span>
-        <button disabled={number === count} onClick={() => go(number + 1)}>
-          Next
-        </button>
+        {/* Kept on one line, however narrow. */}
+        <div className="turner">
+          <button disabled={number === 1} onClick={() => go(number - 1)}>
+            Previous
+          </button>
+          <span className="position">
+            <PageNumber page={number} jump={go} />
+            <span>of {count}</span>
+          </span>
+          <button disabled={number === count} onClick={() => go(number + 1)}>
+            Next
+          </button>
+        </div>
         <button
           disabled={others.length === 0}
           onClick={() => go(others[Math.floor(Math.random() * others.length)]!)}
         >
           Random page
         </button>
+        {shown.printed && shown.printed !== String(number) && <span>(printed {shown.printed})</span>}
       </footer>
       {/* Fetched ahead so that turning is immediate. */}
       {[book.pages[number - 2], book.pages[number]].map(
