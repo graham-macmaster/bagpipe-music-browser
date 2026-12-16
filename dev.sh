@@ -19,24 +19,34 @@ if [ ! -d node_modules ] || [ package-lock.json -nt node_modules ]; then
 fi
 
 # Each process runs as a background job in its own process group, so one
-# trap can stop all, with their children, whether it gets Ctrl-C or a TERM.
+# trap can stop all, with their children. They read no input: a background
+# group that touches the terminal (Vite's key shortcuts) would be stopped.
 set -m
-npm run dev -- --strictPort &
+npm run dev -- --strictPort </dev/null &
 vite=$!
-npx vite build --watch &
+npx vite build --watch </dev/null &
 build=$!
-(cd "$root/backend" && exec uv run watchfiles --filter python "bagpipe serve $*" src) &
+(cd "$root/backend" && exec uv run watchfiles --filter python "bagpipe serve $*" src) </dev/null &
 backend=$!
 set +m
 cleanup() {
-    trap '' INT TERM EXIT
+    trap '' INT TERM HUP EXIT
     kill -TERM -- "-$vite" "-$build" "-$backend" 2>/dev/null || true
     wait 2>/dev/null || true
 }
-trap cleanup INT TERM EXIT
+trap 'cleanup; exit 130' INT
+trap 'cleanup; exit 143' TERM HUP
+trap cleanup EXIT
 
 echo "Open http://localhost:5173 (the backend is on :8000)"
-# Exit, and so stop the rest, as soon as either one dies.
-while kill -0 "$vite" 2>/dev/null && kill -0 "$build" 2>/dev/null && kill -0 "$backend" 2>/dev/null; do
+# Exit, and so stop the rest, as soon as any one dies.
+while :; do
+    for job in vite build backend; do
+        eval "pid=\$$job"
+        if ! kill -0 "$pid" 2>/dev/null; then
+            echo "dev.sh: $job stopped; stopping the rest" >&2
+            exit 1
+        fi
+    done
     sleep 1
 done
