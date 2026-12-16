@@ -6,6 +6,7 @@ import { BookList } from "../books/BookList";
 import { BookReader } from "../books/BookReader";
 import { DriveStatus } from "../drive/DriveStatus";
 import { FlaggedScreen } from "../flags/FlaggedScreen";
+import { ListsScreen } from "../lists/ListsScreen";
 import { useFlags } from "../flags/useFlags";
 import { ReviewList } from "../review/ReviewList";
 import { ReviewScreen } from "../review/ReviewScreen";
@@ -16,8 +17,8 @@ import type { AppSearch } from "./params";
 import { ResultList } from "./ResultList";
 
 const TYPING_PAUSE = 200;
-// Going anywhere but a tune on its pages leaves the book behind.
-const NO_BOOK = { open: undefined, page: undefined };
+// Going anywhere but a tune on its pages leaves the book, or the list, behind.
+const NO_BOOK = { open: undefined, page: undefined, list: undefined };
 
 export function SearchScreen() {
   const search: AppSearch = useSearch({ strict: false });
@@ -83,6 +84,13 @@ export function SearchScreen() {
           >
             Books
           </button>
+          <button
+            onClick={() =>
+              update({ view: "lists", tune: undefined, ...NO_BOOK }, { replace: false })
+            }
+          >
+            Lists
+          </button>
         </div>
         <ResultList
           search={search}
@@ -141,6 +149,11 @@ export function SearchScreen() {
           <BookList
             back={() => update({ view: undefined })}
             choose={(open) => update({ open, page: 1 }, { replace: false })}
+          />
+        ) : search.view === "lists" ? (
+          <ListsScreen
+            back={() => update({ view: undefined })}
+            choose={(list) => update({ list }, { replace: false })}
           />
         ) : search.view === "add" ? (
           <AddScreen back={() => update({ view: undefined })} />

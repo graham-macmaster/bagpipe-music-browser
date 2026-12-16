@@ -18,6 +18,12 @@ describe("search parameters", () => {
     expect(parseSearch({ book: 2 })).toEqual({});
   });
 
+  it("parseSearch keeps the lists view and a list, and drops a bad list", () => {
+    expect(parseSearch({ view: "lists", list: 3 })).toEqual({ view: "lists", list: 3 });
+    expect(parseSearch({ view: "lists", list: "x" })).toEqual({ view: "lists" });
+    expect(parseSearch({ list: 0 })).toEqual({});
+  });
+
   it("toQuery maps each filter", () => {
     const query = toQuery(
       {

@@ -185,3 +185,28 @@ export interface ProposalDetail extends Proposal {
   }[];
   kept_by_person: { id: number; title: string }[];
 }
+
+export interface ListOut {
+  id: number;
+  name: string;
+  tunes: number;
+}
+
+export interface ListedTune {
+  id: number;
+  title: string;
+  composer: string | null;
+  tune_type: string | null;
+}
+
+export interface ListDetail {
+  id: number;
+  name: string;
+  tunes: ListedTune[];
+}
+
+export interface Membership {
+  id: number;
+  name: string;
+  member: boolean;
+}
