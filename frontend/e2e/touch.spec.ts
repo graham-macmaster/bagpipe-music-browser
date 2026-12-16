@@ -1,12 +1,8 @@
 import { devices, expect, type Page, test } from "@playwright/test";
 
 // Real touch gestures can only be driven in Chromium.
-const { viewport, userAgent, deviceScaleFactor, isMobile, hasTouch } =
-  devices["Pixel 7"];
-test.skip(
-  ({ browserName }) => browserName !== "chromium",
-  "needs Chromium touch input",
-);
+const { viewport, userAgent, deviceScaleFactor, isMobile, hasTouch } = devices["Pixel 7"];
+test.skip(({ browserName }) => browserName !== "chromium", "needs Chromium touch input");
 test.use({ viewport, userAgent, deviceScaleFactor, isMobile, hasTouch });
 
 const scale = (page: Page) => page.evaluate(() => window.visualViewport!.scale);
@@ -19,11 +15,25 @@ async function swipeLeft(page: Page) {
     width: window.visualViewport!.width,
     height: window.visualViewport!.height,
   }));
-  await cdp.send("Input.synthesizeScrollGesture", {
-    x: width * 0.6,
-    y: height * 0.4,
-    xDistance: -width * 0.4,
-    gestureSourceType: "touch",
+  // Explicit touch events: the synthesized scroll gesture does not pan on Linux headless Chromium.
+  const y = height * 0.4;
+  const from = width * 0.7;
+  const steps = 12;
+  const at = (x: number) => [{ x, y, id: 1 }];
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: at(from),
+  });
+  for (let i = 1; i <= steps; i++) {
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: at(from - (width * 0.4 * i) / steps),
+    });
+    await page.waitForTimeout(16);
+  }
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
   });
 }
 
@@ -37,26 +47,24 @@ async function pinchIn(page: Page) {
   await expect.poll(() => scale(page)).toBeGreaterThan(1.5);
   // Let the compositor commit the new scale before any finger lands.
   await page.evaluate(
-    () =>
-      new Promise((done) =>
-        requestAnimationFrame(() => requestAnimationFrame(done)),
-      ),
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
   );
 }
 
 /** Swipe left until the zoomed page has panned: a slow CI compositor can drop the first swipe. */
 async function panLeft(page: Page, before: number) {
-  for (let i = 0; i < 5; i++) await swipeLeft(page);
-  const vv = await page.evaluate(() => {
-    const v = window.visualViewport!;
-    return JSON.stringify({ s: v.scale, ol: v.offsetLeft, pl: v.pageLeft, w: v.width,
-      iw: innerWidth, sw: document.documentElement.scrollWidth, sx: scrollX, ua: navigator.userAgent });
-  });
-  throw new Error("DIAG " + vv + " before=" + before);
+  await expect
+    .poll(
+      async () => {
+        await swipeLeft(page);
+        return panned(page);
+      },
+      { timeout: 15_000, intervals: [250] },
+    )
+    .toBeGreaterThan(before + 20);
 }
 
-const panned = (page: Page) =>
-  page.evaluate(() => window.visualViewport!.offsetLeft);
+const panned = (page: Page) => page.evaluate(() => window.visualViewport!.offsetLeft);
 
 async function openBook(page: Page) {
   await page.goto("/?view=books");
@@ -64,14 +72,10 @@ async function openBook(page: Page) {
     .getByRole("main")
     .getByRole("button", { name: /Example Collection/ })
     .click();
-  await expect(
-    page.getByRole("img", { name: "Page 1 of Example Collection" }),
-  ).toBeVisible();
+  await expect(page.getByRole("img", { name: "Page 1 of Example Collection" })).toBeVisible();
 }
 
-test("a finger turns the page, but pans it once zoomed in", async ({
-  page,
-}) => {
+test("a finger turns the page, but pans it once zoomed in", async ({ page }) => {
   await openBook(page);
   await swipeLeft(page);
   const second = page.getByRole("img", {
@@ -85,16 +89,11 @@ test("a finger turns the page, but pans it once zoomed in", async ({
   await expect(second).toBeVisible();
 });
 
-test("the music stand pans, and does not turn, once zoomed in", async ({
-  page,
-}) => {
+test("the music stand pans, and does not turn, once zoomed in", async ({ page }) => {
   await openBook(page);
   await page.getByRole("spinbutton", { name: "Page" }).fill("4");
   await page.keyboard.press("Enter");
-  await page
-    .getByRole("main")
-    .getByRole("button", { name: "The Long March" })
-    .click();
+  await page.getByRole("main").getByRole("button", { name: "The Long March" }).click();
   await page.getByRole("button", { name: "Full screen" }).click();
   await expect(page.getByTestId("counter")).toHaveText("page 1 of 2");
 
@@ -108,13 +107,8 @@ test("a zoomed tune can be panned", async ({ page }) => {
   await openBook(page);
   await page.getByRole("spinbutton", { name: "Page" }).fill("4");
   await page.keyboard.press("Enter");
-  await page
-    .getByRole("main")
-    .getByRole("button", { name: "The Long March" })
-    .click();
-  await expect(
-    page.getByRole("heading", { name: "The Long March" }),
-  ).toBeVisible();
+  await page.getByRole("main").getByRole("button", { name: "The Long March" }).click();
+  await expect(page.getByRole("heading", { name: "The Long March" })).toBeVisible();
 
   await pinchIn(page);
   const before = await panned(page);
