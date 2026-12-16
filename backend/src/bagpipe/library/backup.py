@@ -16,6 +16,7 @@ from bagpipe.library.models import (
     IdentitySuggestion,
     Import,
     Lineage,
+    ListTune,
     Page,
     Proposal,
     Reading,
@@ -24,6 +25,7 @@ from bagpipe.library.models import (
     StorageFolder,
     Tune,
     TuneIdentity,
+    TuneList,
 )
 
 VERSION = 1
@@ -42,9 +44,11 @@ _TABLES: list[tuple[str, type[Base], dict[str, str]]] = [
     ("flags", Flag, {"tune_id": "tunes"}),
     ("proposals", Proposal, {}),
     ("book_names", BookName, {}),
+    ("lists", TuneList, {}),
+    ("list_tunes", ListTune, {"list_id": "lists", "tune_id": "tunes"}),
 ]
 # Added since version 1 was first written.
-_LATER = {"readings", "flags", "proposals", "book_names"}
+_LATER = {"readings", "flags", "proposals", "book_names", "lists", "list_tunes"}
 _NEW_COLUMNS = {"reading_version"}
 
 

@@ -143,6 +143,31 @@ class Flag(Base):
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
+class TuneList(Base):
+    """A named, ordered list of tunes that a person made."""
+
+    __tablename__ = "lists"
+    __table_args__ = (UniqueConstraint("user_id", "name"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = _user()
+    name: Mapped[str]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class ListTune(Base):
+    """A tune's place in a list; positions run from 0 with no gaps."""
+
+    __tablename__ = "list_tunes"
+    __table_args__ = (UniqueConstraint("list_id", "tune_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = _user()
+    list_id: Mapped[int] = mapped_column(ForeignKey("lists.id", ondelete="CASCADE"), index=True)
+    tune_id: Mapped[int] = mapped_column(ForeignKey("tunes.id", ondelete="CASCADE"))
+    position: Mapped[int]
+
+
 class Proposal(Base):
     """A new reading of some pages, waiting for a person to accept or discard."""
 

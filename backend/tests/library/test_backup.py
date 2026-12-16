@@ -15,12 +15,14 @@ from bagpipe.library.identity import own_tune
 from bagpipe.library.models import (
     BookName,
     Flag,
+    ListTune,
     Page,
     Proposal,
     Reading,
     Run,
     StorageConnection,
     Tune,
+    TuneList,
     User,
 )
 from bagpipe.library.search import Query, search
@@ -125,6 +127,8 @@ def test_export_has_no_secrets(library: Library) -> None:
         "identities",
         "imports",
         "library",
+        "list_tunes",
+        "lists",
         "pages",
         "proposals",
         "readings",
@@ -207,6 +211,46 @@ def test_flags_are_backed_up_and_old_backups_restore(library: Library) -> None:
                 assert [f.note for f in flags] == notes
                 if flags:
                     assert session.get_one(Tune, flags[0].tune_id).title == "My March"
+            engine.dispose()
+
+
+def test_lists_are_backed_up_and_old_backups_restore(library: Library) -> None:
+    first, second = library.tunes()[:2]
+    with library.session() as session, session.begin():
+        made = TuneList(user_id=library.user_id, name="Set")
+        session.add(made)
+        session.flush()
+        for position, tune in enumerate((second, first)):
+            session.add(
+                ListTune(
+                    user_id=library.user_id, list_id=made.id, tune_id=tune.id, position=position
+                )
+            )
+        titles = [second.title, first.title]
+    data = saved(library)
+    old = {name: rows for name, rows in data.items() if name not in ("lists", "list_tunes")}
+    for found, expected in ((data, [("Set", titles)]), (old, [])):
+        with throwaway_database() as url:
+            migrate(url)
+            engine = make_engine(url)
+            with Session(engine) as session, session.begin():
+                restore(session, local_user(session), found)
+            with Session(engine) as session:
+                got = [
+                    (
+                        row.name,
+                        [
+                            session.get_one(Tune, link.tune_id).title
+                            for link in session.scalars(
+                                select(ListTune)
+                                .where(ListTune.list_id == row.id)
+                                .order_by(ListTune.position)
+                            )
+                        ],
+                    )
+                    for row in session.scalars(select(TuneList))
+                ]
+                assert got == expected
             engine.dispose()
 
 
