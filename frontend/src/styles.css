@@ -73,7 +73,8 @@ button[type="submit"] {
   border-color: var(--accent);
   color: var(--accent-text);
 }
-button:disabled {
+button:disabled,
+button[aria-disabled="true"] {
   opacity: 0.6;
 }
 :focus-visible {

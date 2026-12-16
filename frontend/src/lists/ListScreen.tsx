@@ -67,6 +67,7 @@ export function ListScreen({
   }
   if (!list) return <div className="add">{backButton}</div>;
 
+  // Kept focusable, not disabled, so that a keyboard user is not dropped out of the list.
   const failure = move.error ?? remove.error ?? drop.error;
   return (
     <div className="add">
@@ -136,15 +137,21 @@ export function ListScreen({
             <span className="buttons">
               <button
                 aria-label={`Move ${tune.title} up`}
-                disabled={index === 0 || move.isPending}
-                onClick={() => move.mutate({ tune: tune.id, position: index - 1 })}
+                aria-disabled={index === 0 || move.isPending}
+                onClick={() => {
+                  if (index > 0 && !move.isPending) move.mutate({ tune: tune.id, position: index - 1 });
+                }}
               >
                 Up
               </button>
               <button
                 aria-label={`Move ${tune.title} down`}
-                disabled={index === list.tunes.length - 1 || move.isPending}
-                onClick={() => move.mutate({ tune: tune.id, position: index + 1 })}
+                aria-disabled={index === list.tunes.length - 1 || move.isPending}
+                onClick={() => {
+                  if (index < list.tunes.length - 1 && !move.isPending) {
+                    move.mutate({ tune: tune.id, position: index + 1 });
+                  }
+                }}
               >
                 Down
               </button>

@@ -71,14 +71,37 @@ describe("one list", () => {
     const calls = library({ "PUT /api/lists/7/tunes/1": () => answer(after) });
     showApp("/?view=lists&list=7");
     await screen.findByRole("heading", { name: "Medley" });
-    expect(screen.getByRole("button", { name: "Move Foxhunter up" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Move Charlie down" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Move Foxhunter up" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: "Move Charlie down" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
     await press("Move Foxhunter down");
     await waitFor(() =>
       expect(rows()[0]).toHaveTextContent("Bravo"),
     );
     expect(calls.find((c) => c.method === "PUT")?.body).toEqual({ position: 1 });
     expect(rows()[1]).toHaveTextContent("Foxhunter");
+  });
+
+  it("keeps the keyboard on the button it pressed while a tune moves", async () => {
+    const after = { ...medley, tunes: [medley.tunes[1]!, medley.tunes[0]!, medley.tunes[2]!] };
+    library({ "PUT /api/lists/7/tunes/2": () => answer(after) });
+    showApp("/?view=lists&list=7");
+    await screen.findByRole("heading", { name: "Medley" });
+    const up = screen.getByRole("button", { name: "Move Bravo up" });
+    up.focus();
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(rows()[0]).toHaveTextContent("Bravo"));
+    // At the top it can go no further, but focus stays rather than falling to the page.
+    expect(screen.getByRole("button", { name: "Move Bravo up" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Move Bravo up" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
   });
 
   it("moves a tune up by one place", async () => {
