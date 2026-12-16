@@ -42,8 +42,9 @@ The output contains copyrighted music. Keep it on your machine; never commit it.
     (cd ../frontend && npm install && npm run build)   # once, and after updates
     uv run bagpipe serve              # the app, on http://127.0.0.1:8000
 
-To rebuild and run in one step (it starts the database too), use `./run.sh` from
-the top folder, or `./run.sh --lan` for tablets and phones. Stop it with Ctrl-C.
+To start everything in one step (the database too, with live reload), use
+`./dev.sh` from the top folder, and open http://localhost:5173. For tablets and
+phones, build the web app as above and use `./dev.sh --lan`. Stop it with Ctrl-C.
 
 The API is described at `http://127.0.0.1:8000/docs`, for example:
 

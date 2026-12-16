@@ -93,14 +93,15 @@ docker compose -f ../docker-compose.yml up -d --wait   # the database
 uv run bagpipe extract ~/Scans/book.pdf --out work/run1
 uv run bagpipe load work/run1
 
-# build the web app and serve it
+# start the database, the web app and the server
 cd ..
-./run.sh
+./dev.sh
 ```
 
-Then open <http://127.0.0.1:8000>. Use `./run.sh --lan` to reach it from a
-tablet or phone on your home network (set a passcode first with
-`uv run bagpipe passcode`).
+Then open <http://localhost:5173>. To reach it from a tablet or phone on your
+home network, set a passcode first with `uv run bagpipe passcode`, build the
+web app once (`cd frontend && npm ci && npm run build`), run `./dev.sh --lan`,
+and open the address it prints (port 8000).
 
 [`backend/README.md`](backend/README.md) is the full manual. It covers
 extraction options, connecting Google Drive, adding music from the web app,
@@ -110,7 +111,7 @@ re-reading pages, backups and restore, and using it on other devices.
 
 `./dev.sh` starts the database, the web app with hot reload, and the backend,
 which restarts when Python files change. Open http://localhost:5173. Ctrl-C
-stops it all. (`./run.sh` builds the web app once and serves it.)
+stops it all.
 
 ```sh
 # backend (needs Postgres: docker compose up -d --wait)

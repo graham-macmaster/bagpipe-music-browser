@@ -24,7 +24,7 @@ Frontend (run from `frontend/`):
     npm run build && npm run e2e                            # Playwright; build first; first time: npx playwright install
     npx playwright test e2e/lists.spec.ts --project=desktop # one e2e spec, one device
 
-Run the app: `./run.sh` from the top (starts DB, `npm ci`, builds the web app, runs `bagpipe serve`; `--lan` for other devices). For development use `./dev.sh`: starts the DB, Vite with hot reload (open :5173; it proxies `/api` to :8000) and `bagpipe serve` under `watchfiles`, which restarts it when Python changes. The DB container has `restart: unless-stopped`.
+Run the app with `./dev.sh` from the top (`--lan` for other devices, which reach the built web app on :8000, so `npm run build` first). It starts the DB, Vite with hot reload (open :5173; it proxies `/api` to :8000) and `bagpipe serve` under `watchfiles`, which restarts it when Python changes. The DB container has `restart: unless-stopped`.
 
 CLI entry point is `bagpipe` (`backend/src/bagpipe/cli.py`): `extract`, `load`, `serve`, `passcode`, `drive check|push|backup`, `restore`.
 
