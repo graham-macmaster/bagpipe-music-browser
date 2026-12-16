@@ -42,7 +42,7 @@ describe("one list", () => {
     expect(items[0]!.parentElement?.tagName).toBe("OL"); // numbered by the list itself
     expect(items[0]).toHaveTextContent("Foxhunter");
     expect(items[0]).toHaveTextContent("Ann Gray");
-    expect(items[0]).toHaveTextContent("reel");
+    expect(items[0]).toHaveTextContent("Reel");
     expect(items[2]).toHaveTextContent("Charlie");
   });
 

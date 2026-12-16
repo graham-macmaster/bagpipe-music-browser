@@ -526,7 +526,8 @@ button:disabled {
   color: var(--text);
   font-size: 1rem;
 }
-.add .tick input {
+.add .tick input,
+.tune-lists .tick input {
   width: 1.25rem;
   min-height: 1.25rem;
   flex: none;
@@ -714,4 +715,117 @@ button:disabled {
 }
 .app[data-zoomed="true"] :is(.list, .pane) {
   overscroll-behavior: auto;
+}
+
+/* A list's tunes, numbered, each with the buttons that move it. */
+.list-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.75rem 0;
+}
+.list-head h1 {
+  flex: 1 1 100%;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.listed {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  counter-reset: place;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-width: 40rem;
+}
+.listed li {
+  counter-increment: place;
+  display: grid;
+  grid-template-columns: 1.5rem minmax(0, 1fr) auto;
+  grid-template-areas:
+    "number title buttons"
+    "number meta buttons";
+  align-items: center;
+  column-gap: 0.5rem;
+  padding: 0.25rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+}
+.listed li::before {
+  content: counter(place);
+  grid-area: number;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.listed .title {
+  grid-area: title;
+  justify-content: flex-start;
+  border: 0;
+  padding: 0;
+  background: none;
+  font-weight: 600;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.listed .meta {
+  grid-area: meta;
+  margin-top: -0.4rem;
+  padding-bottom: 0.4rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.listed .meta:empty {
+  display: none;
+}
+.listed .buttons {
+  grid-area: buttons;
+  flex-wrap: nowrap;
+  margin: 0;
+}
+@media (max-width: 30rem) {
+  .listed li {
+    grid-template-areas:
+      "number title"
+      "number meta"
+      "buttons buttons";
+  }
+  .listed .buttons {
+    justify-content: flex-end;
+    padding: 0.25rem 0 0.5rem;
+  }
+}
+
+/* The star and the lists a tune is in, under its heading. */
+.tune-lists {
+  padding: 0 0.75rem 0.5rem;
+}
+.tune-lists fieldset {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.25rem;
+  margin: 0.5rem 0 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.tune-lists legend {
+  padding: 0 0.25rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.tune-lists label.tick {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  color: var(--text);
+  font-size: 1rem;
+}
+.shelf + .rename {
+  margin-top: 1rem;
 }

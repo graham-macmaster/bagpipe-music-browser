@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import { ApiError, send } from "../api/client";
 import type { ListDetail } from "../api/types";
+import { typeName } from "../format";
 import { refreshLists, useList } from "./useLists";
 
 /** One list: its tunes in order, and the means to change it. */
@@ -48,7 +49,7 @@ export function ListScreen({
   });
 
   const backButton = (
-    <button className="back" onClick={back}>
+    <button onClick={back}>
       Back to lists
     </button>
   );
@@ -130,7 +131,7 @@ export function ListScreen({
               {tune.title}
             </button>
             <span className="meta">
-              {[tune.composer, tune.tune_type].filter(Boolean).join(", ")}
+              {[tune.tune_type && typeName(tune.tune_type), tune.composer].filter(Boolean).join(", ")}
             </span>
             <span className="buttons">
               <button
