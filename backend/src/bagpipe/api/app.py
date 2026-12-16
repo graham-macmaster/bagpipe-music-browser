@@ -23,6 +23,7 @@ from bagpipe.api.adds import add_adds
 from bagpipe.api.auth import add_auth
 from bagpipe.api.drive import add_drive
 from bagpipe.api.flags import add_flags
+from bagpipe.api.lists import add_lists
 from bagpipe.api.local import add_origin_guard
 from bagpipe.api.proposals import add_proposals
 from bagpipe.api.web import DEFAULT_WEB_DIR, add_web
@@ -161,6 +162,7 @@ def create_app(
     add_proposals(app, engine, user_id, context=context, changed=auto.changed)
     add_origin_guard(app)
     add_flags(app, engine, user_id, changed=auto.changed, detail=lambda s, t: detail(s, t))
+    add_lists(app, engine, user_id, changed=auto.changed)
     # Refusing other host names stops web pages reaching this API by DNS rebinding.
     # Added last so that it runs first.
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=[h.lower() for h in hosts])
