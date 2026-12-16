@@ -99,9 +99,8 @@ cd ..
 ```
 
 Then open <http://localhost:5173>. To reach it from a tablet or phone on your
-home network, set a passcode first with `uv run bagpipe passcode`, build the
-web app once (`cd frontend && npm ci && npm run build`), run `./dev.sh --lan`,
-and open the address it prints (port 8000).
+home network, set a passcode first with `uv run bagpipe passcode`, run
+`./dev.sh --lan`, and open the address it prints (port 8000).
 
 [`backend/README.md`](backend/README.md) is the full manual. It covers
 extraction options, connecting Google Drive, adding music from the web app,
@@ -109,7 +108,7 @@ re-reading pages, backups and restore, and using it on other devices.
 
 ## For developers
 
-`./dev.sh` starts the database, the web app with hot reload, and the backend,
+`./dev.sh` starts the database, the web app (with hot reload, and a rebuilt copy for port 8000), and the backend,
 which restarts when Python files change. Open http://localhost:5173. Ctrl-C
 stops it all.
 
