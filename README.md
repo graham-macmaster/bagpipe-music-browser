@@ -82,7 +82,7 @@ You need macOS or Linux, [uv](https://docs.astral.sh/uv/), Node.js, Docker (for
 Postgres), and an Anthropic API key or an `ant auth login` session.
 
 ```sh
-git clone <this repo>
+git clone https://github.com/graham-macmaster/bagpipe-music-browser.git
 cd bagpipe-music-browser
 
 cd backend
@@ -132,4 +132,5 @@ upload your library anywhere public.
 
 ## Contact
 
-Questions or ideas are welcome. Reach me through the contact details on my GitHub profile.
+Questions or ideas are welcome. Open an issue at
+<https://github.com/graham-macmaster/bagpipe-music-browser/issues>.
