@@ -14,7 +14,7 @@ dependencies = [
     "pillow",
     "pillow-heif",
     "procrastinate>=3.12.0",
-    "psycopg[binary]>=3.3.9",
+    "psycopg[binary]>=3.3.10",
     "pydantic>=2",
     "pypdfium2",
     "sqlalchemy>=2.1.9",
