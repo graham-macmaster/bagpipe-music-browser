@@ -198,6 +198,7 @@ different file is not joined.
 The web app is in `../frontend`:
 
     npm run dev        # live reload; needs `uv run bagpipe serve` running too
+                       # (or just run `../dev.sh`, which starts both and the database)
     npm run lint && npm run typecheck && npm test
     npm run build && npm run e2e      # real browsers; first: npx playwright install
 

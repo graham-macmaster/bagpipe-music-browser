@@ -108,6 +108,10 @@ re-reading pages, backups and restore, and using it on other devices.
 
 ## For developers
 
+`./dev.sh` starts the database, the web app with hot reload, and the backend,
+which restarts when Python files change. Open http://localhost:5173. Ctrl-C
+stops it all. (`./run.sh` builds the web app once and serves it.)
+
 ```sh
 # backend (needs Postgres: docker compose up -d --wait)
 cd backend
