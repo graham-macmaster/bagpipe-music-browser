@@ -46,15 +46,13 @@ async function pinchIn(page: Page) {
 
 /** Swipe left until the zoomed page has panned: a slow CI compositor can drop the first swipe. */
 async function panLeft(page: Page, before: number) {
-  await expect
-    .poll(
-      async () => {
-        await swipeLeft(page);
-        return panned(page);
-      },
-      { timeout: 15_000, intervals: [250] },
-    )
-    .toBeGreaterThan(before + 20);
+  for (let i = 0; i < 5; i++) await swipeLeft(page);
+  const vv = await page.evaluate(() => {
+    const v = window.visualViewport!;
+    return JSON.stringify({ s: v.scale, ol: v.offsetLeft, pl: v.pageLeft, w: v.width,
+      iw: innerWidth, sw: document.documentElement.scrollWidth, sx: scrollX, ua: navigator.userAgent });
+  });
+  throw new Error("DIAG " + vv + " before=" + before);
 }
 
 const panned = (page: Page) =>
