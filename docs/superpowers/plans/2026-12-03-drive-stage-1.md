@@ -37,11 +37,13 @@
 ### Task 1: Configuration, encrypted sign-in, tables
 
 **Files:**
+
 - Create: `backend/src/bagpipe/storage/__init__.py`, `storage/config.py`, `storage/vault.py`, `library/migrations/versions/0003_storage.py`
 - Modify: `library/models.py`, `backend/pyproject.toml`
 - Test: `backend/tests/storage/__init__.py`, `tests/storage/test_config.py`, `test_vault.py`, `tests/library/test_schema.py`
 
 **Interfaces:**
+
 - Produces: `config_dir() -> Path` (`BAGPIPE_CONFIG_DIR`, else `~/.config/bagpipe`); `google_client() -> GoogleClient | None` (`GoogleClient(client_id, client_secret, api_key: str | None, app_id: str | None)`), read from `<config_dir>/google.json` with those four keys; `ConfigError` for unreadable or incomplete files.
 - Produces: `seal(text: str) -> bytes`, `unseal(data: bytes) -> str` (Fernet; key in `<config_dir>/key`, created mode 0600 on first use; `VaultError` if it cannot decrypt).
 - Produces tables: `storage_connections(user_id PK, provider, refresh_token: bytes, connected_at)`; `storage_folders(user_id, path, file_id)` unique `(user_id, path)`; `source_files(user_id, sha256, name, file_id)` unique `(user_id, sha256)`; nullable `pages.image_file_id`, `pages.image_md5`, `tunes.pdf_file_id`, `tunes.pdf_md5`.
@@ -56,11 +58,13 @@
 ### Task 2: Connect and disconnect
 
 **Files:**
+
 - Create: `storage/oauth.py`, `api/drive.py`
 - Modify: `api/app.py`, `api/auth.py`
 - Test: `tests/storage/test_oauth.py`, `tests/api/test_drive.py`, `tests/api/test_auth.py`
 
 **Interfaces:**
+
 - Consumes: Task 1.
 - Produces: `oauth.authorization_url(client, redirect_uri, state, verifier) -> str` (`access_type=offline`, `prompt=consent`, PKCE S256); `oauth.exchange(http: httpx.Client, client, code, redirect_uri, verifier) -> str` (refresh token); `class Tokens(http, client, refresh_token)` with `access() -> str` (cached until 60s before expiry); `oauth.revoke(http, token)`; `AuthLapsed` on `invalid_grant`.
 - Produces routes: `GET /api/drive` -> `{configured, connected, can_manage}`; `POST /api/drive/connect` -> `{url}`; `GET /api/drive/callback?code&state` -> 303 to `/?drive=connected` or `/?drive=failed`; `DELETE /api/drive` -> 204. `create_app(..., config_http: httpx.Client | None = None)` for tests.
@@ -75,10 +79,12 @@
 ### Task 3: Storage provider
 
 **Files:**
+
 - Create: `storage/base.py`, `storage/google.py`, `storage/fake.py`
 - Test: `tests/storage/test_google.py`, `test_contract.py`
 
 **Interfaces:**
+
 - Consumes: `Tokens`.
 - Produces:
 
@@ -93,6 +99,7 @@ class Storage(Protocol):
 ```
 
 `Uploaded(file_id, md5)`, `Info(file_id, name, md5, modified)`. Errors, all `StorageError`: `Missing`, `AuthLapsed` (re-exported), `Full`, `Unreachable`. `FakeStorage(root: Path)` also has `trash(file_id)`, `fail_with: StorageError | None`.
+
 - `upload` with a `file_id` replaces that file's content; if it is `Missing` it creates a new file. Uploads are resumable (sources are large). `download` writes to a temporary name and renames.
 
 - [ ] **Step 1:** Contract tests run against `FakeStorage` and against `GoogleDrive` over an `httpx.MockTransport` that emulates the endpoints used: round trip, replace keeps the ID, trashed is `Missing`, names with quotes and backslashes are found. Google-only: `test_http_errors_map` (404 -> `Missing`; 401 after one token refresh -> `AuthLapsed`; 403 `storageQuotaExceeded` -> `Full`; connection error, 429 and 5xx -> `Unreachable`), `test_partial_download_leaves_no_file`.
@@ -104,11 +111,13 @@ class Storage(Protocol):
 ### Task 4: Prove the Google behaviours
 
 **Files:**
+
 - Create: `storage/check.py`
 - Modify: `cli.py`, `backend/README.md`
 - Test: `tests/storage/test_check.py`
 
 **Interfaces:**
+
 - Produces: `bagpipe drive check` (uploads a small generated file, waits while the user renames and moves it, reads it by ID, deletes it; prints PASS/FAIL and how many days ago the account was connected); `bagpipe drive check --picker` (serves a one-page Google Picker on `localhost`, then reads the picked file; needs `api_key` and `app_id`).
 - README: Google Cloud project steps (enable Drive and Picker APIs; consent screen published "In production" with only `drive.file`; Web client with origin `http://localhost:8000` and redirect `http://localhost:8000/api/drive/callback`; API key; project number as `app_id`; `google.json`).
 
@@ -120,11 +129,13 @@ class Storage(Protocol):
 ### Task 5: Move the library into Drive
 
 **Files:**
+
 - Create: `storage/layout.py`, `storage/push.py`
 - Modify: `cli.py`, `library/load.py`
 - Test: `tests/storage/test_push.py`, `tests/library/test_load.py`
 
 **Interfaces:**
+
 - Consumes: `Storage`, `storage_folders`, `source_files`.
 - Produces: `folder(session, user_id, storage, path: str) -> str` (cached ID; adopts an existing folder of that name; recreates if `Missing`); `connected_storage(session, user_id) -> Storage` (raises `NotConnected`); `push(session_factory, user_id, storage, sources: list[Path]) -> PushReport(uploaded, unchanged, missing_sources: list[str], failed: list[str])`; command `bagpipe drive push [--sources PATH ...]`.
 - Rules: commit after each file, so a rerun resumes. Sources are matched by SHA-256 among the files under `--sources` (the library does not record their paths). Page images upload as `pages/<page id>.jpg`, tune PDFs as `tunes/<tune id> - <safe title>.pdf`. `load` sets a page's or tune's md5 to null when the local content differs from what was uploaded (the next push replaces the same Drive file) and leaves it alone otherwise.
@@ -138,11 +149,13 @@ class Storage(Protocol):
 ### Task 6: View from Drive through a cache
 
 **Files:**
+
 - Create: `storage/cache.py`, `library/files.py`
 - Modify: `api/app.py`, `api/schemas.py`
 - Test: `tests/storage/test_cache.py`, `tests/api/test_files.py`
 
 **Interfaces:**
+
 - Produces: `Cache(directory, limit_bytes).get(file_id, md5, fetch: Callable[[Path], None]) -> Path`; least recently used removed first; `limit_bytes=0` keeps nothing after the response. Directory `BAGPIPE_CACHE_DIR` else `~/Library/Caches/bagpipe` (`~/.cache/bagpipe` off macOS); size `BAGPIPE_CACHE_MB`, default 2048.
 - Produces: `page_image(session, page) -> Path`, `tune_pdf(session, tune) -> Path` (stored -> cache/storage; otherwise the local folder as now; raise `Missing`).
 - HTTP: `Missing` 404 `{"detail", "reason": "missing"}`; `AuthLapsed`/`NotConnected` 503 `reason: "reconnect"` (not 401, which means passcode); `Unreachable` 503 `reason: "offline"`. `TuneDetail` gains `problem: "missing" | "reconnect" | "offline" | None` for its page images and is still returned with details when files are unavailable. `pdf_available` is true for a stored tune without downloading it.
@@ -156,11 +169,13 @@ class Storage(Protocol):
 ### Task 7: Rebuild missing files
 
 **Files:**
+
 - Create: `storage/rebuild.py`
 - Modify: `extraction/ingest.py`, `extraction/split.py`, `api/app.py`
 - Test: `tests/storage/test_rebuild.py`
 
 **Interfaces:**
+
 - Produces: `ingest.render_page(source: Path, source_page: int) -> Image.Image`; `split.tune_pdf(pieces: list[tuple[Path, Box]], target: Path)` (used by `write_outputs` too); `rebuild(session, user_id, tune_id, storage)`; `POST /api/tunes/{tune_id}/rebuild` -> `TuneDetail`, 409 naming the source file when its copy is gone.
 - Rule: a page image is rebuilt by rendering the source page and applying the same normalisation the pipeline applies (call the pipeline's own function). Nothing is sent to Claude. Boxes are fractions, so they stay valid only if the rebuilt image matches: the test compares pixel size and content with the original.
 
@@ -171,11 +186,13 @@ class Storage(Protocol):
 ### Task 8: Backup and restore
 
 **Files:**
+
 - Create: `library/backup.py`, `storage/autobackup.py`
 - Modify: `cli.py`, `api/app.py`
 - Test: `tests/library/test_backup.py`, `tests/storage/test_autobackup.py`
 
 **Interfaces:**
+
 - Produces: `export(session, user_id) -> dict` (version 1: imports, books, pages, identities, tunes, segments, suggestions, storage_folders, source_files; no access, connection or email); `restore(session, user_id, data)` (`ValueError` unless the library is empty, or on an unknown version); `save_backup(session, user_id, storage)` writes `Backups/library-<UTC timestamp>.json` and deletes the app's own backups beyond the newest 10; `bagpipe restore [--file PATH]` (default: newest in Drive, found by folder name on a new machine); `bagpipe drive backup`.
 - `AutoBackup(delay=60.0)`: `changed()` after a successful edit, grouping or dismissal in `serve`; saves once after the quiet period and on shutdown; failures are logged and retried at the next change, never failing the edit. `load` and `drive push` back up when connected.
 
@@ -186,10 +203,12 @@ class Storage(Protocol):
 ### Task 9: Screens, browser tests, docs
 
 **Files:**
+
 - Create: `frontend/src/drive/DriveStatus.tsx`, `DriveStatus.test.tsx`, `frontend/e2e/drive.spec.ts`
 - Modify: `frontend/src/api/{types,client}.ts`, `search/SearchScreen.tsx`, `search/params.ts`, `tune/{TunePane,SheetView}.tsx`, `styles.css`, `backend/tests/ui_server.py`, `backend/README.md`
 
 **Interfaces:**
+
 - Consumes: `/api/drive`, `TuneDetail.problem`, rebuild route.
 - Screens: at the foot of the list, "Connect Google Drive" / "Google Drive connected" with "Disconnect" (asks first); other devices see "Connect on the computer"; nothing when not configured. A tune with a problem says: missing -> what is missing and a "Rebuild" button; reconnect -> "Google Drive needs reconnecting"; offline -> "Cannot reach Google Drive" and "Try again". The details stay visible and editable.
 - `ui_server` gains `--drive`: uses `FakeStorage` with a pushed library and one trashed page.

@@ -1,0 +1,102 @@
+# Install once with: uvx pre-commit install   (installs commit and pre-push hooks)
+# Run on everything: uvx pre-commit run --all-files
+default_install_hook_types: [pre-commit, pre-push]
+default_stages: [pre-commit]
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-added-large-files
+        args: [--maxkb=1000]
+      - id: check-case-conflict
+      - id: check-merge-conflict
+      - id: check-json
+      - id: check-toml
+      - id: check-yaml
+      - id: check-executables-have-shebangs
+      - id: check-shebang-scripts-are-executable
+      - id: detect-private-key
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+        args: [--markdown-linebreak-ext=md]
+      - id: mixed-line-ending
+        args: [--fix=lf]
+
+  - repo: local
+    hooks:
+      - id: prettier-markdown
+        name: prettier (markdown)
+        description: Keep prose on one line; the editor or renderer wraps it.
+        language: node
+        additional_dependencies: [prettier@3.10.3]
+        entry: prettier --write --prose-wrap never --embedded-language-formatting off
+        types: [markdown]
+
+  - repo: https://github.com/DavidAnson/markdownlint-cli2
+    rev: v0.24.2
+    hooks:
+      - id: markdownlint-cli2
+
+  - repo: https://github.com/shellcheck-py/shellcheck-py
+    rev: v0.12.0.1
+    hooks:
+      - id: shellcheck
+
+  - repo: https://github.com/rhysd/actionlint
+    rev: v1.7.12
+    hooks:
+      - id: actionlint
+
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
+
+  # Project tools run through the repo's own lockfiles, so hooks use the same
+  # versions as CI instead of a second pinned copy.
+  - repo: local
+    hooks:
+      - id: no-copyrighted-music
+        name: block scans, extracted output and test_data
+        description: Music files are copyrighted and must never be committed.
+        language: fail
+        entry: Scans, extracted tunes and test_data/ are copyrighted; do not commit them.
+        files: (^test_data/|^backend/(work|eval/golden)/|\.(pdf|heic|heif|jpe?g)$)
+        exclude: ^frontend/(e2e|src)/.*\.(jpe?g)$
+
+      - id: ruff-check
+        name: ruff check
+        language: system
+        entry: uv run --project backend ruff check --fix --force-exclude
+        types: [python]
+
+      - id: ruff-format
+        name: ruff format
+        language: system
+        entry: uv run --project backend ruff format --force-exclude
+        types: [python]
+
+      - id: eslint
+        name: eslint
+        language: system
+        entry: npm --prefix frontend exec -- eslint --max-warnings 0 --no-warn-ignored
+        files: ^frontend/.*\.(ts|tsx|js)$
+        exclude: ^frontend/node_modules/
+
+      # Slow whole-project checks wait for push; CI runs them as well.
+      - id: mypy
+        name: mypy
+        language: system
+        entry: bash -c 'cd backend && uv run mypy src eval'
+        types: [python]
+        pass_filenames: false
+        stages: [pre-push]
+
+      - id: tsc
+        name: tsc
+        language: system
+        entry: npm --prefix frontend run typecheck
+        files: ^frontend/.*\.(ts|tsx)$
+        pass_filenames: false
+        stages: [pre-push]

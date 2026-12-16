@@ -40,7 +40,7 @@
 
 ## File Structure
 
-```
+```text
 docker-compose.yml                 # postgres 17 on 127.0.0.1:5433
 backend/
   alembic.ini
@@ -66,6 +66,7 @@ backend/
 **Files:** Modify `extraction/types.py`, `extraction/analyze.py`, `extraction/assemble.py`, `extraction/ingest.py`; tests `test_analyze.py`, `test_assemble.py`, `test_ingest.py`
 
 **Interfaces:**
+
 - Produces: `TuneRegion.alt_titles: list[str] = []`, `Tune.alt_titles: list[str] = []`, `Page.source_sha256: str = ""` (hex digest of the source file's bytes). Defaults keep old `index.json` files readable. The wire schema requires `alt_titles`.
 
 - [ ] **Step 1: Write the failing tests**
@@ -95,6 +96,7 @@ def test_schema_asks_for_alternate_titles(page_jpeg):
 **Files:** Create `docker-compose.yml`, `backend/alembic.ini`, `backend/migrations/`, `library/db.py`, `library/models.py`, `tests/library/conftest.py`; modify `pyproject.toml`, `.github/workflows/ci.yml`; test `tests/library/test_schema.py`
 
 **Interfaces:**
+
 - `db.database_url() -> str`, `db.make_engine(url: str | None = None) -> Engine`, `db.migrate(url: str) -> None` (Alembic upgrade to head, also creates `pg_trgm`)
 - Fixture `session` (a migrated throwaway database, rolled back after each test) and `user_id: int`
 - `models`: `User(id, email unique)`; `Import(id, user_id, root_path, cost_usd, created_at)` unique `(user_id, root_path)`; `Book(id, user_id, key, title, editor, volume, is_partial, partial_by_hint)` unique `(user_id, key)`; `Page(id, user_id, import_id, book_id?, source_name, source_sha256, source_page, seq, printed_page_number, kind?, attribution, image_path, error?)` unique `(user_id, source_sha256, source_page)`; `TuneIdentity(id, user_id, title, search_title, composer?, tune_type?)`; `Tune(id, user_id, identity_id, book_id?, title, alt_titles text[], composer?, arranger?, tune_type?, time_signature?, parts?, confidence, flags text[], attribution, printed_page_number?, file_path?, search_text, reviewed bool, edited_fields text[], identity_locked bool)`; `Segment(id, user_id, tune_id, page_id, position, x0, y0, x1, y1)`; `IdentitySuggestion(id, user_id, tune_id, identity_id, score, dismissed)` unique `(tune_id, identity_id)`
@@ -124,7 +126,8 @@ def test_every_table_is_scoped_by_user():
 **Files:** Create `library/matching.py`; test `tests/library/test_matching.py`
 
 **Interfaces:**
-- `title_key(title: str) -> str`: `extraction.text.normalized`, apostrophes (straight and curly) removed first, leading `the ` dropped
+
+- `title_key(title: str) -> str`: `extraction.text.normalized`, apostrophes (straight and curly) removed first, leading `the` dropped
 - `composers_compatible(a: str | None, b: str | None) -> bool`
 - `types_compatible(a: str | None, b: str | None) -> bool` (None matches anything)
 - `search_text(title: str, alt_titles: list[str]) -> str`: the title keys joined by a space
@@ -158,6 +161,7 @@ def test_composers(a, b, same): assert composers_compatible(a, b) is same
 **Files:** Create `library/load.py`; modify `cli.py`, `extraction/books.py` (make `is_partial(printed_numbers: list[str | None]) -> bool` public), `extraction/pipeline.py`/`split.py` only if a path needed is missing; test `tests/library/test_load.py`
 
 **Interfaces:**
+
 - `class LoadError(Exception)`
 - `@dataclass class LoadReport: added: int; updated: int; kept: int; removed: int`
 - `load_output(session: Session, user_id: int, out_dir: Path) -> LoadReport` (caller commits)
@@ -165,6 +169,7 @@ def test_composers(a, b, same): assert composers_compatible(a, b) is same
 - Consumes `matching.search_text`; Task 5 adds `identity.link_tune(session, tune)` which `load_output` calls for each unlocked tune. Until then each new tune gets its own identity.
 
 Rules:
+
 - Pages are matched by `(source_sha256, source_page)`. An index without `source_sha256` is a `LoadError` telling the user to rerun `extract`.
 - `Import.root_path` is the resolved folder; paths stored relative to it.
 - A reloaded tune matches an existing one when both start on the same page and (box IoU >= 0.5 or equal `title_key`).
@@ -199,6 +204,7 @@ def test_damaged_folder_loads_nothing(damage): ...       # LoadError; zero rows
 **Files:** Create `library/identity.py`; modify `library/load.py`; test `tests/library/test_identity.py`
 
 **Interfaces:**
+
 - `link_tune(session: Session, tune: Tune) -> None`
 - `set_identity(session: Session, user_id: int, tune_id: int, identity_id: int | None) -> Tune` (None = split into a new identity; sets `identity_locked`; deletes identities left empty)
 - `dismiss_suggestion(session: Session, user_id: int, suggestion_id: int) -> None`
@@ -229,6 +235,7 @@ def test_cannot_join_another_users_identity(): ...   # LookupError
 **Files:** Create `library/search.py`, `library/edit.py`; tests `tests/library/test_search.py`, `test_edit.py`
 
 **Interfaces:**
+
 - `@dataclass class Query: q: str = ""; composer: str | None; tune_type: str | None; time_signature: str | None; parts: int | None; book_id: int | None; source: str | None  # "book" | "loose" | "unknown"; reviewed: bool | None; limit: int = 50; offset: int = 0` (all optional default None)
 - `@dataclass class Group: identity: TuneIdentity; settings: list[Tune]; setting_count: int`
 - `search(session, user_id, query: Query) -> tuple[int, list[Group]]`
@@ -267,12 +274,12 @@ def test_bad_edits_are_refused(changes): ...          # ValueError; row unchange
 **Interfaces:** `create_app(engine: Engine) -> FastAPI`; CLI `bagpipe serve [--port 8000]`.
 
 | Method and path | Does |
-|---|---|
+| --- | --- |
 | `GET /api/search` | `Query` fields as query parameters; `{total, results: [{identity_id, title, composer, tune_type, setting_count, settings: [Setting]}]}` |
 | `GET /api/facets`, `GET /api/books` | filter values; books with `is_partial` and printed page numbers held |
 | `GET /api/tunes/{id}` | `Setting` plus segments `[{page_id, box}]` and suggestions |
 | `PATCH /api/tunes/{id}` | `update_tune`; only fields present in the body |
-| `PUT /api/tunes/{id}/identity` | `{identity_id: int | null}` |
+| `PUT /api/tunes/{id}/identity` | `{identity_id: int \| null}` |
 | `DELETE /api/suggestions/{id}` | dismiss |
 | `GET /api/tunes/{id}/pdf`, `GET /api/pages/{id}/image` | files, `Cache-Control: private` |
 

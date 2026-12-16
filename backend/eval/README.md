@@ -10,8 +10,7 @@ Each case is a folder in `eval/golden/` (gitignored: the scans are copyrighted):
     {"tunes": [{"title": "...", "tune_type": "march", "time_signature": "2/4",
                 "pages": [1]}]}
 
-- `tune_type`: march, retreat_march, strathspey, reel, jig, hornpipe, slow_air,
-  piobaireachd, waltz, polka or other.
+- `tune_type`: march, retreat_march, strathspey, reel, jig, hornpipe, slow_air, piobaireachd, waltz, polka or other.
 - `time_signature`: `null` if the page does not show it.
 - Leave a field out to skip scoring it. Part counts are not extracted or scored.
 - `pages`: positions within `source/`, counting from 1 in natural file order.
@@ -22,9 +21,7 @@ Run from `backend/` (it shows the estimate and asks before spending):
     uv run python -m eval.score --model claude-sonnet-5-5
     uv run python -m eval.score --model claude-opus-5-5
 
-Tunes match on title similarity of at least 0.8. The field columns are the share
-of matched tunes that agree exactly. Results are cached per model in
-`golden/<case>/.work`.
+Tunes match on title similarity of at least 0.8. The field columns are the share of matched tunes that agree exactly. Results are cached per model in `golden/<case>/.work`.
 
 ## Results
 

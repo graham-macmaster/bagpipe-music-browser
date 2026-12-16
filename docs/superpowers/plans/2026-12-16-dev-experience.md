@@ -30,6 +30,7 @@
 ### Task 1: dev.sh, compose restart policy, dependency
 
 **Files:**
+
 - Create: `dev.sh` (executable)
 - Modify: `docker-compose.yml` (db service), `backend/pyproject.toml` (dev group), `backend/uv.lock`
 
@@ -43,6 +44,7 @@
 ### Task 2: Docs
 
 **Files:**
+
 - Modify: `README.md` (For developers), `backend/README.md` (line ~200 dev note), `CLAUDE.md` (Commands)
 
 - [ ] **Step 1:** Replace the two-terminal `npm run dev` + `serve` instructions with `./dev.sh` (and note `./run.sh` is build-once-and-serve); mention the DB restarts with Docker.

@@ -13,7 +13,7 @@
 ## Phase roadmap
 
 | Phase | Delivers | Plan |
-|---|---|---|
+| --- | --- | --- |
 | 1 | Extraction core, CLI, accuracy eval | this document |
 | 2 | Postgres data model, tune identities, search API | written after Phase 1 |
 | 3 | Google sign-in, Drive + Picker, job queue, Message Batches, Docker Compose | later |
@@ -49,7 +49,7 @@ Deferred from the pipeline in the spec: matching against books you already have 
 
 ## File Structure
 
-```
+```text
 backend/
   pyproject.toml
   src/bagpipe/
@@ -77,11 +77,13 @@ backend/
 ### Task 1: Project scaffold and shared types
 
 **Files:**
+
 - Create: `backend/pyproject.toml`, `backend/src/bagpipe/__init__.py`, `backend/src/bagpipe/extraction/__init__.py`, `backend/src/bagpipe/extraction/types.py`, `.gitignore`, `.github/workflows/ci.yml`
 - Modify: `docs/superpowers/specs/2026-12-03-bagpipe-music-browser-design.md` (PyMuPDF -> pypdfium2, with the license reason)
 - Test: `backend/tests/test_types.py`
 
 **Interfaces:**
+
 - Produces (Pydantic models and StrEnums in `types.py`, all with `extra="forbid"`):
 
 ```python
@@ -115,8 +117,7 @@ class Index: books: list[Book]; pages: list[PageResult]; tunes: list[Tune]; cost
 
 - [ ] **Step 1: Branch and install tooling**
 
-Run: `git checkout -b gmacmast/phase-1-extraction-core && brew install uv && uv python install 3.13`
-Expected: `uv --version` prints a version.
+Run: `git checkout -b gmacmast/phase-1-extraction-core && brew install uv && uv python install 3.13` Expected: `uv --version` prints a version.
 
 - [ ] **Step 2: Create `pyproject.toml`** with `requires-python = ">=3.13,<3.14"`, src layout, script `bagpipe = "bagpipe.cli:main"`, the Tech Stack dependencies, dev group (`pytest`, `ruff`, `mypy`), `mypy --strict`. Create `.gitignore` covering `.venv/`, `__pycache__/`, `.env`, `.claude/settings.local.json`, `backend/work/`, `backend/eval/golden/`.
 
@@ -143,10 +144,12 @@ def test_models_reject_unknown_fields():
 ### Task 2: Ingest sources into page images
 
 **Files:**
+
 - Create: `backend/src/bagpipe/extraction/ingest.py`
 - Test: `backend/tests/test_ingest.py`, `backend/tests/conftest.py`
 
 **Interfaces:**
+
 - Produces:
   - `class IngestError(Exception)`
   - `count_pages(sources: list[Path]) -> int`
@@ -191,10 +194,12 @@ def test_unreadable_or_unsupported_input_names_the_file(tmp_path, name, data):
 ### Task 3: Normalize pages
 
 **Files:**
+
 - Create: `backend/src/bagpipe/extraction/normalize.py`
 - Test: `backend/tests/test_normalize.py`
 
 **Interfaces:**
+
 - Produces: `normalize(image: Image.Image) -> Image.Image` and `normalize_page(page: Page, out_dir: Path) -> Page` (same `seq`, new `image_path`, saved as JPEG quality 92).
 - Behavior, in order:
   1. Perspective-correct only if a convex 4-corner contour covers at least 50% of the frame AND its inside is clearly lighter than outside. Otherwise leave geometry alone.
@@ -234,10 +239,12 @@ def test_blank_page_survives():
 ### Task 4: Analyze a page with Claude
 
 **Files:**
+
 - Create: `backend/src/bagpipe/extraction/analyze.py`, `backend/src/bagpipe/extraction/cost.py`
 - Test: `backend/tests/test_analyze.py`, `backend/tests/test_cost.py`
 
 **Interfaces:**
+
 - `cost.py`:
   - `PRICES: dict[str, tuple[float, float]]` from Global Constraints
   - `usage_cost(model: str, input_tokens: int, output_tokens: int) -> float`
@@ -295,15 +302,18 @@ Fill each `...` body with the assertion named in its comment.
 ### Task 5: Attribute books and assemble tunes
 
 **Files:**
+
 - Create: `backend/src/bagpipe/extraction/books.py`, `backend/src/bagpipe/extraction/assemble.py`
 - Test: `backend/tests/test_books.py`, `backend/tests/test_assemble.py`
 
 **Interfaces:**
+
 - `class SourceHint(StrEnum): AUTO, BOOK, PAGES, LOOSE`
 - `attribute_books(results: list[PageResult], hint: SourceHint = SourceHint.AUTO, book_title: str | None = None) -> tuple[list[PageResult], list[Book]]`
 - `assemble_tunes(results: list[PageResult]) -> list[Tune]`
 
 Attribution rules:
+
 - `book_title` given: every page is that book.
 - `LOOSE`: every page is `loose`.
 - Otherwise pages are grouped by normalized hint title + volume (casefold, strip punctuation).
@@ -311,6 +321,7 @@ Attribution rules:
 - `is_partial` is true when hint is `PAGES`, or the numeric printed page numbers of the book have gaps or start above 5.
 
 Assembly rules:
+
 - A region with `continues_from_previous` joins the open tune from the page with `seq - 1` when both pages have the same attribution and book_key and the titles do not conflict (one is null, or equal when normalized).
 - An orphan continuation becomes its own tune with flag `orphan_continuation`.
 - `continues_on_next` with no match adds flag `incomplete`.
@@ -344,10 +355,12 @@ Write each `...` body asserting the outcome in its comment or name.
 ### Task 6: Pipeline with resume and budget
 
 **Files:**
+
 - Create: `backend/src/bagpipe/extraction/pipeline.py`
 - Test: `backend/tests/test_pipeline.py`
 
 **Interfaces:**
+
 - `class BudgetExceeded(Exception)`
 - `run_pipeline(sources: list[Path], work_dir: Path, analyzer: PageAnalyzer, *, hint: SourceHint = SourceHint.AUTO, book_title: str | None = None, budget_usd: float = 10.0) -> Index`
 - Layout: `work_dir/raw/`, `work_dir/pages/`, `work_dir/cache/<sha256 of the normalized image>.json` (analysis + cost).
@@ -372,10 +385,12 @@ def test_budget_stops_and_rerun_resumes(...): ...           # budget=0.06, $0.05
 ### Task 7: Split tunes and add the CLI
 
 **Files:**
+
 - Create: `backend/src/bagpipe/extraction/split.py`, `backend/src/bagpipe/cli.py`, `backend/README.md`
 - Test: `backend/tests/test_split.py`, `backend/tests/test_cli.py`
 
 **Interfaces:**
+
 - `safe_name(text: str) -> str`: NFC, replace `/ \ : * ? " < > |` and control characters with `-`, strip leading dots and spaces, max 80 chars, `untitled` if empty. Accents are kept.
 - `write_outputs(index: Index, out_dir: Path) -> Index`: one PDF per tune (one PDF page per segment, cropped with 1% padding) and `out_dir/index.json`; returns the index with `Tune.file` set (relative path).
 - Paths: `Books/<book title>/tunes/<id> - <title>.pdf`; `Loose Sheets/tunes/...`; `Unknown/tunes/...`. The id prefix keeps names unique.
@@ -408,10 +423,12 @@ Book titles go through `safe_name` too; cover that in the first test with a book
 ### Task 8: Golden-set accuracy eval
 
 **Files:**
+
 - Create: `backend/eval/score.py`, `backend/eval/README.md`
 - Test: `backend/tests/test_score.py`
 
 **Interfaces:**
+
 - Golden case: `eval/golden/<case>/source/*` plus `expected.json` = `{"tunes": [{"title", "tune_type", "time_signature", "parts", "pages": [seq]}]}`.
 - `score(expected: list[dict], actual: list[Tune]) -> dict[str, float]` with keys `recall`, `precision`, `title`, `tune_type`, `time_signature`, `parts`, `pages`. Tunes match one-to-one on `difflib` ratio >= 0.8 of casefolded, accent-stripped titles; the field scores are the share of matched tunes that agree exactly (title: casefolded equality).
 - `uv run python -m eval.score [--model M]` runs every case, prints a table and total cost, and asks before spending.

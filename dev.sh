@@ -43,6 +43,7 @@ echo "Open http://localhost:5173 (the backend is on :8000)"
 while :; do
     for job in vite build backend; do
         eval "pid=\$$job"
+        # shellcheck disable=SC2154  # pid is set by the eval above
         if ! kill -0 "$pid" 2>/dev/null; then
             echo "dev.sh: $job stopped; stopping the rest" >&2
             exit 1

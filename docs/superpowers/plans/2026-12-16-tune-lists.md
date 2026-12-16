@@ -40,6 +40,7 @@
 ### Task 1: Tables, migration, and backup
 
 **Files:**
+
 - Modify: `backend/src/bagpipe/library/models.py` (add after `Flag`)
 - Create: `backend/src/bagpipe/library/migrations/versions/0011_lists.py`
 - Modify: `backend/src/bagpipe/library/backup.py:12-47`
@@ -47,6 +48,7 @@
 - Modify: `backend/tests/library/test_backup.py` (export key list near line 118; new test)
 
 **Interfaces:**
+
 - Produces: `TuneList(id, user_id, name, created_at)` on table `lists`, unique `(user_id, name)`; `ListTune(id, user_id, list_id, tune_id, position)` on table `list_tunes`, unique `(list_id, tune_id)`, `list_id` and `tune_id` foreign keys `ondelete="CASCADE"`, indexed on `list_id`. `ListTune` has its own `id` primary key because `backup.export` orders by `id`.
 
 - [ ] **Step 1: Write the failing tests.** In `test_schema.py` change the count to 20. In `test_backup.py` add `"list_tunes"` and `"lists"` to the sorted export keys in `test_export_has_no_secrets`, and add `test_lists_are_backed_up_and_old_backups_restore`, modeled on `test_flags_are_backed_up_and_old_backups_restore`: a list "Set" holding two tunes in a chosen order restores with the same name and order (tune ids remapped, check by title); the same data with `lists` and `list_tunes` removed restores with no lists.
@@ -59,10 +61,12 @@
 ### Task 2: List operations
 
 **Files:**
+
 - Create: `backend/src/bagpipe/library/lists.py`
 - Test: `backend/tests/library/test_lists.py` (use the fixtures `test_backup.py` and `test_edit.py` use for a library with tunes)
 
 **Interfaces:**
+
 - Consumes: `TuneList`, `ListTune` (Task 1); `own_tune(session, user_id, tune_id) -> Tune` from `bagpipe.library.identity`.
 - Produces, all in `bagpipe.library.lists`, none committing (callers commit); a missing or foreign list or tune raises `LookupError`; a bad or duplicate name raises `ValueError`:
   - `@dataclass(frozen=True) class ListOut: id: int; name: str; tunes: int`
@@ -97,12 +101,14 @@
 ### Task 3: The API
 
 **Files:**
+
 - Create: `backend/src/bagpipe/api/lists.py`
 - Modify: `backend/src/bagpipe/api/app.py` (import near line 25; call next to `add_flags` at line 163)
 - Modify: `backend/tests/api/test_auth.py` (ROUTES)
 - Test: `backend/tests/api/test_lists.py` (use the `api` fixture, as `test_flags.py` does)
 
 **Interfaces:**
+
 - Consumes: everything in `bagpipe.library.lists` (Task 2).
 - Produces: `add_lists(app: FastAPI, engine: Engine, user_id: int, *, changed: Callable[[], None]) -> None`, with routes (ids use the `ge=1, le=schemas.MAX_ID` path type from `api/flags.py`; bodies extend `schemas.Request`):
   - `GET /api/lists` -> `list[ListOut]`
@@ -132,11 +138,13 @@
 ### Task 4: The Lists screen
 
 **Files:**
+
 - Modify: `frontend/src/api/types.ts`; `frontend/src/search/params.ts` (+ `params.test.ts`); `frontend/src/search/SearchScreen.tsx`
 - Create: `frontend/src/lists/useLists.ts`, `frontend/src/lists/ListsScreen.tsx`
 - Test: `frontend/src/lists/Lists.test.tsx`
 
 **Interfaces:**
+
 - Produces in `types.ts`: `ListOut { id: number; name: string; tunes: number }`, `ListedTune { id: number; title: string; composer: string | null; tune_type: string | null }`, `ListDetail { id: number; name: string; tunes: ListedTune[] }`, `Membership { id: number; name: string; member: boolean }`.
 - Produces in `useLists.ts`: `useLists()` (query key `["lists"]`, `GET /api/lists`), `useList(id: number)` (key `["list", id]`; do not retry a 404, as `useBook` does), `useMemberships(tuneId: number)` (key `["memberships", tuneId]`), and `refreshLists(queries: QueryClient)` invalidating `lists`, `list` and `memberships`.
 - Produces: `AppSearch.view` gains `"lists"`; `AppSearch.list?: number`, parsed with `whole(raw.list, MAX_ID)`. `ListsScreen({ back, choose })` where `choose: (id: number) => void`.
@@ -150,11 +158,13 @@
 ### Task 5: One list: read, reorder, rename, delete
 
 **Files:**
+
 - Create: `frontend/src/lists/ListScreen.tsx`
 - Modify: `frontend/src/search/SearchScreen.tsx`, `frontend/src/tune/TunePane.tsx:67-81`
 - Test: `frontend/src/lists/List.test.tsx`
 
 **Interfaces:**
+
 - Consumes: `useList`, `refreshLists` (Task 4).
 - Produces: `ListScreen({ id, back, openTune })` with `back: () => void` and `openTune: (tune: number) => void`.
 
@@ -167,11 +177,13 @@
 ### Task 6: Star and "Add to list" in the tune pane
 
 **Files:**
+
 - Create: `frontend/src/tune/Lists.tsx` (component `TuneLists({ tune }: { tune: TuneDetail })`)
 - Modify: `frontend/src/tune/TunePane.tsx` (render next to `<Flag .../>` at line 160)
 - Test: `frontend/src/tune/TuneLists.test.tsx`
 
 **Interfaces:**
+
 - Consumes: `useMemberships`, `refreshLists` (Task 4); `Membership` type.
 
 - [ ] **Step 1: Write the failing tests** (render the app at `/?tune=1` with a stubbed `GET /api/tunes/1/lists`): the star button is named "Add to Favorites" when no list called "Favorites" has `member: true` and "Remove from Favorites" when it does; clicking it sends `PUT` (or `DELETE`) `/api/tunes/1/favorite` and then shows the answer's state; "Add to list" opens a group of checkboxes, one per list, checked per `member`; ticking one sends `PUT /api/lists/{id}/tunes/1` with `{}`, unticking sends `DELETE`; "New list..." takes a name, POSTs `/api/lists`, then adds the tune to it; an error from any call shows in an `alert`; switching to another tune shows that tune's memberships (key the component by `tune.id`, as `Flag` is).
@@ -183,6 +195,7 @@
 ### Task 7: Browser test, polish, and the whole check
 
 **Files:**
+
 - Create: `frontend/e2e/lists.spec.ts`
 - Modify: `frontend/src/styles.css` (only what the new screens need, reusing `.add`, `.shelf`, `.cards`, `.buttons`)
 

@@ -41,6 +41,7 @@
 **Files:** Modify `extraction/analyze.py`, `extraction/pipeline.py`, `extraction/normalize.py`, `extraction/cost.py`; Create `extraction/reader.py`; Test `tests/test_analyze.py`, `tests/test_pipeline.py`, `tests/test_reader.py`
 
 **Interfaces (Produces):**
+
 - `analyze.Attempt(analysis: PageAnalysis | None, cost_usd: float, problem: str | None)` (public `_Attempt`, with `.doubtful`)
 - `PageAnalyzer.params(image: Path, model: str) -> dict[str, Any]` (no `betas`/`fallbacks`); `PageAnalyzer.parse(model: str, message: Any, image: Path, *, batch: bool) -> Attempt`
 - `analyze.combine(first: Attempt, second: Attempt | None) -> tuple[PageAnalysis, float]`, raising `AnalysisError`; `analyze()` uses all three
@@ -61,6 +62,7 @@
 **Files:** Modify `library/models.py`, `library/backup.py`, `library/load.py`; Create `migrations/versions/0005_jobs.py`; Test `tests/library/test_schema.py`, `tests/library/test_backup.py`
 
 **Interfaces (Produces):**
+
 - `Run(id, user_id, limit_usd: float, batch: bool, created_at)`
 - `Job(id, user_id, run_id, kind: "add"|"reread", name, drive_file_id: str|None, source_sha256, hint, book_title, pages: list[int] (source pages), state: "waiting"|"reading"|"sending"|"batch"|"done"|"failed"|"paused"|"stopped", reason: str|None, batch_id: str|None, tunes: int, created_at)`; list columns use `ARRAY(Integer)`
 - `Reading(id, user_id, source_sha256, source_page, version, analysis: JSONB|None, error: str|None, draft: JSONB|None, cost_usd, run_id: FK SET NULL, created_at)`, unique `(user_id, source_sha256, source_page, version)`. Finished when `analysis` or `error` is set; `draft` holds a first batch pass awaiting its second.
@@ -75,6 +77,7 @@
 **Files:** Create `jobs/__init__.py`, `jobs/work.py`, `jobs/add.py`, `jobs/advance.py`, `tests/jobs/{conftest.py (FakeReader),test_add.py}`; Modify `storage/push.py`
 
 **Interfaces:**
+
 - Consumes: Task 1, Task 2.
 - Produces: `work.work_dir() -> Path` (`BAGPIPE_WORK_DIR`, default `~/.local/share/bagpipe/work`, mode 0700; set it in the autouse test fixture); `work.job_dir(job_id)`, `work.staged(sha256, suffix) -> Path`
 - `push(..., import_id: int | None = None)`: limit to one import's pages and tunes
@@ -119,6 +122,7 @@ Procrastinate's schema arrives through its own Alembic revisions (`version_locat
 **Files:** Create `api/local.py` (move `_here` from `api/drive.py`; add `require_here`, origin guard), `api/adds.py`, `tests/api/test_adds.py`; Modify `api/app.py`, `api/drive.py`, `api/schemas.py`
 
 **Interfaces (Produces):**
+
 - `GET /api/drive/picker` -> `{token, api_key, app_id}` (computer only, `Cache-Control: no-store`)
 - `POST /api/adds/inspect {file_ids: list[str] (1..50)}` -> `{files: [{file_id, name, sha256, pages, already: bool, problem: str|None}], can_read: bool}`; downloads into staging
 - `POST /api/runs {limit_usd (0 < x <= 1000), files: [{file_id, sha256, hint: "book"|"auto"|"loose", book_title?}]}` -> `{run_id}`; 409 without Claude credentials or Drive
@@ -158,6 +162,7 @@ Screen: "Add music" link at the foot of the list on the computer only -> choose 
 **Files:** Create `migrations/versions/0007_proposals.py`, `jobs/reread.py`, `library/compare.py`, `tests/jobs/test_reread.py`; Modify models, backup, `jobs/advance.py`, `library/load.py` (public `pair_tunes`), `api/adds.py`
 
 **Interfaces:**
+
 - Consumes: Tasks 1-5, `Flag`.
 - Produces: `Proposal(id, user_id, job_id, page_ids: list[int], version, state: "pending"|"accepted"|"discarded", created_at)`
 - `reread.groups(session, user_id, page_ids) -> list[list[int]]`: closed over shared tunes
@@ -175,6 +180,7 @@ A reread job fetches the source from `Sources/`, prepares only its pages, reads 
 **Files:** Create `jobs/accept.py`, `api/proposals.py`, `tests/jobs/test_accept.py`
 
 **Interfaces:**
+
 - Consumes: Task 9.
 - Produces: `GET /api/proposals`; `GET /api/proposals/{id}` -> `{pages: [{page_id, old_boxes, new_boxes, new_image: bool}], comparison}`; `GET /api/proposals/{id}/pages/{page_id}/image` (the newly prepared page); `POST /api/proposals/{id}/accept {remove_tune_ids: list[int]}`; `POST /api/proposals/{id}/discard`
 

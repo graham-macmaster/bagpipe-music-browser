@@ -1,0 +1,10 @@
+config:
+  default: true
+  MD013: false  # prettier keeps prose on one line, so line length is meaningless
+globs:
+  - "**/*.md"
+ignores:
+  - "**/node_modules/**"
+  - "**/.venv/**"
+  - "**/.pytest_cache/**"
+  - ".superpowers/**"
