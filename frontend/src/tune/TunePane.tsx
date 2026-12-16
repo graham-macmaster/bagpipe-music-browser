@@ -64,15 +64,20 @@ export function TunePane({ tuneId, search, update }: PaneProps) {
     if (toList) history.go(-toList);
     else update({ tune: undefined, stand: undefined }); // opened straight from an address
   };
-  // Opened from a page: on every width, as the book is nowhere else on screen.
-  const back = search.open ? (
+  // Opened from a page or a list: on every width, as that is nowhere else on screen.
+  const origin = search.open
+    ? { label: "Back to the book", view: "books" as const }
+    : search.list
+      ? { label: "Back to the list", view: "lists" as const }
+      : undefined;
+  const back = origin ? (
     <button
       onClick={() => {
         if (history.location.state.toList) backToResults();
-        else update({ view: "books", tune: undefined, stand: undefined });
+        else update({ view: origin.view, tune: undefined, stand: undefined });
       }}
     >
-      Back to the book
+      {origin.label}
     </button>
   ) : (
     <button className="back" onClick={backToResults}>

@@ -6,6 +6,7 @@ import { BookList } from "../books/BookList";
 import { BookReader } from "../books/BookReader";
 import { DriveStatus } from "../drive/DriveStatus";
 import { FlaggedScreen } from "../flags/FlaggedScreen";
+import { ListScreen } from "../lists/ListScreen";
 import { ListsScreen } from "../lists/ListsScreen";
 import { useFlags } from "../flags/useFlags";
 import { ReviewList } from "../review/ReviewList";
@@ -149,6 +150,13 @@ export function SearchScreen() {
           <BookList
             back={() => update({ view: undefined })}
             choose={(open) => update({ open, page: 1 }, { replace: false })}
+          />
+        ) : search.view === "lists" && search.list ? (
+          <ListScreen
+            key={search.list}
+            id={search.list}
+            back={() => update({ list: undefined })}
+            openTune={(tune) => update({ tune, view: undefined }, { replace: false })}
           />
         ) : search.view === "lists" ? (
           <ListsScreen
