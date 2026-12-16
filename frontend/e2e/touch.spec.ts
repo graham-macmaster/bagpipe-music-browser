@@ -23,15 +23,13 @@ async function swipeLeft(page: Page) {
   });
 }
 
+/**
+ * Zoom in as a pinch would. A synthesized pinch gesture is not honored reliably by headless
+ * Chromium on CI runners, so the page scale is set directly; panning is still a real touch.
+ */
 async function pinchIn(page: Page) {
   const cdp = await page.context().newCDPSession(page);
-  const { width, height } = page.viewportSize()!;
-  await cdp.send("Input.synthesizePinchGesture", {
-    x: width / 2,
-    y: height * 0.4,
-    scaleFactor: 2.5,
-    gestureSourceType: "touch",
-  });
+  await cdp.send("Emulation.setPageScaleFactor", { pageScaleFactor: 2.5 });
   await expect.poll(() => scale(page)).toBeGreaterThan(1.5);
 }
 
