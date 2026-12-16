@@ -37,6 +37,7 @@ export function stubLibrary(tunes: TuneDetail[], more: Record<string, Handler> =
       json({ composers: [], tune_types: [], time_signatures: [], parts: [] }),
     "GET /api/books": () => json([]),
     ...Object.fromEntries(tunes.map((t) => [`GET /api/tunes/${t.id}`, () => json(t)])),
+    ...Object.fromEntries(tunes.map((t) => [`GET /api/tunes/${t.id}/lists`, () => json([])])),
     ...more,
   });
 }
