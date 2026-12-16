@@ -29,6 +29,7 @@ dev = [
     "mypy",
     "pytest",
     "ruff",
+    "watchfiles>=1.3.0",
 ]
 
 [build-system]
