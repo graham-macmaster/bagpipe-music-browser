@@ -117,6 +117,8 @@ class SegmentOut(BaseModel):
     # What to show of the page, and its pixel size; None if the image cannot be read.
     crop: tuple[float, float, float, float] | None
     size: tuple[int, int] | None
+    # Box, crop and size are of the page after turning it this far clockwise.
+    rotation: int = 0
 
 
 class Suggestion(BaseModel):
@@ -155,6 +157,7 @@ class BookPage(BaseModel):
     page_id: int
     number: int  # the page of the file
     printed: str | None
+    rotation: int = 0
     tunes: list[BookTune]
 
 
@@ -162,6 +165,10 @@ class BookDetail(BaseModel):
     id: str
     name: str
     pages: list[BookPage]
+
+
+class NewRotation(Request):
+    rotation: Literal[0, 90, 180, 270]
 
 
 class NewName(Request):

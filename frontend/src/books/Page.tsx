@@ -36,7 +36,7 @@ export function Page({ page, label, turn, openTune }: Props) {
   const [failed, setFailed] = useState<string>();
   const start = useRef<{ x: number; y: number }>(null);
   const dragged = useRef(false); // a drag must not also press the button it began on
-  const url = imageUrl(page.page_id);
+  const url = imageUrl(page.page_id, page.rotation);
   const zoomed = useZoomed();
 
   function release(event: PointerEvent) {

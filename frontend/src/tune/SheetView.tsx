@@ -20,7 +20,9 @@ export function cropStyle([x0, y0, x1, y1]: Rect, [width, height]: [number, numb
   };
 }
 
-export const imageUrl = (page: number) => `/api/pages/${page}/image`;
+/** The query only gives a turned page a name of its own, so that no cache holds the old one. */
+export const imageUrl = (page: number, rotation = 0) =>
+  `/api/pages/${page}/image${rotation ? `?turned=${rotation}` : ""}`;
 
 export function SheetMissing() {
   return (
@@ -37,7 +39,7 @@ export function Sheet(props: { segment: Segment; mode: Mode; label: string; fit?
   const { crop, size, box } = segment;
   if (failed || !crop || !size) return <SheetMissing />;
   const image = (style?: object) => (
-    <img src={imageUrl(segment.page_id)} alt={label} style={style} onError={() => setFailed(true)} />
+    <img src={imageUrl(segment.page_id, segment.rotation)} alt={label} style={style} onError={() => setFailed(true)} />
   );
   if (mode === "tune") {
     const style = cropStyle(crop, size);

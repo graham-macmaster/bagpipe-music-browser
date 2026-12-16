@@ -9,6 +9,7 @@ import type { AppSearch } from "../search/params";
 import { EditForm } from "./EditForm";
 import { Flag } from "./Flag";
 import { explains, Problem } from "./Problem";
+import { Rotate } from "./Rotate";
 import { type Mode, SheetView } from "./SheetView";
 import { Stand } from "./Stand";
 
@@ -130,6 +131,7 @@ export function TunePane({ tuneId, search, update }: PaneProps) {
             <div className="buttons">
               {toggle("tune", "Just the tune")}
               {toggle("page", "Whole page")}
+              <Rotate segments={tune.segments} />
               <button onClick={() => setEditing(true)}>Edit details</button>
               <button onClick={openStand}>Full screen</button>
               {tune.book && (

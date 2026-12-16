@@ -154,7 +154,7 @@ export function Stand({ segments, onClose }: { segments: Segment[]; onClose: () 
       {/* Fetched ahead so that turning is immediate. */}
       {[segments[page - 1], segments[page + 1]].map(
         (near, side) =>
-          near && <link key={side} rel="preload" as="image" href={imageUrl(near.page_id)} />,
+          near && <link key={side} rel="preload" as="image" href={imageUrl(near.page_id, near.rotation)} />,
       )}
     </div>
   );

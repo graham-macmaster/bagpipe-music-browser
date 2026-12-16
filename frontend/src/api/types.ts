@@ -37,6 +37,7 @@ export interface Segment {
   box: Rect;
   crop: Rect | null;
   size: [number, number] | null;
+  rotation: number; // degrees clockwise that the page was turned for the rest of this
 }
 
 export interface TuneDetail extends Setting {
@@ -79,6 +80,7 @@ export interface BookPage {
   page_id: number;
   number: number; // the page of the file
   printed: string | null;
+  rotation: number; // degrees clockwise that the boxes and image are turned
   tunes: BookTune[];
 }
 

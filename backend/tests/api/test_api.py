@@ -1,9 +1,11 @@
+import io
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from PIL import Image
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
@@ -211,3 +213,57 @@ def test_composer_exact_is_the_whole_name(api: Api) -> None:
     assert total(composer="Gray") == 1
     assert total(composer_exact="Gray") == 0
     assert total(composer_exact="Ann Gray") == 1
+
+
+def _page_of(api: Api, tune: int) -> int:
+    [segment] = api.client.get(f"/api/tunes/{tune}").json()["segments"]
+    return int(segment["page_id"])
+
+
+def test_turning_a_page_is_kept_and_shown_in_the_tune(api: Api) -> None:
+    page_id = _page_of(api, api.tunes[0])
+    turn = api.client.put(f"/api/pages/{page_id}/rotation", json={"rotation": 90})
+    assert turn.status_code == 204
+    [segment] = api.client.get(f"/api/tunes/{api.tunes[0]}").json()["segments"]
+    assert segment["rotation"] == 90
+    assert segment["size"] == [300, 200]
+    assert segment["box"] == pytest.approx([0.7, 0.1, 0.9, 0.9])
+    assert segment["crop"] == pytest.approx([0.69, 0.09, 0.91, 0.91], abs=0.005)
+    image = api.client.get(f"/api/pages/{page_id}/image")
+    assert image.headers["content-type"] == "image/jpeg"
+    assert image.headers["cache-control"] == "private"
+    assert Image.open(io.BytesIO(image.content)).size == (300, 200)
+    # The other page is untouched.
+    other = api.client.get(f"/api/tunes/{api.tunes[1]}").json()["segments"][0]
+    assert (other["rotation"], other["size"]) == (0, [200, 300])
+    api.client.put(f"/api/pages/{page_id}/rotation", json={"rotation": 0})
+    straight = api.client.get(f"/api/pages/{page_id}/image")
+    assert Image.open(io.BytesIO(straight.content)).size == (200, 300)
+
+
+@pytest.mark.parametrize(
+    "body", [{"rotation": 45}, {"rotation": "90"}, {}, {"rotation": 90, "x": 1}]
+)
+def test_bad_rotations_are_422(api: Api, body: dict[str, object]) -> None:
+    page_id = _page_of(api, api.tunes[0])
+    assert api.client.put(f"/api/pages/{page_id}/rotation", json=body).status_code == 422
+
+
+def test_only_ones_own_pages_can_be_turned(api: Api, tmp_path: Path) -> None:
+    assert api.client.put("/api/pages/999999/rotation", json={"rotation": 90}).status_code == 404
+    with Session(api.engine) as session:
+        other = User(email="other@example.test")
+        session.add(other)
+        session.flush()
+        out = make_output(tmp_path / "q", [T("Theirs")], sources={1: "c.jpg"})
+        load(session, other.id, out)
+        theirs = session.scalars(select(Page).where(Page.user_id == other.id)).one().id
+    assert api.client.put(f"/api/pages/{theirs}/rotation", json={"rotation": 90}).status_code == 404
+
+
+def test_turning_a_page_survives_loading_its_folder_again(api: Api) -> None:
+    page_id = _page_of(api, api.tunes[0])
+    api.client.put(f"/api/pages/{page_id}/rotation", json={"rotation": 270})
+    with Session(api.engine) as session:
+        load(session, local_user(session), api.folder)
+    assert api.client.get(f"/api/tunes/{api.tunes[0]}").json()["segments"][0]["rotation"] == 270

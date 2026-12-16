@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
 import { showApp, stubLibrary } from "../test/app";
-import { json } from "../test/server";
+import { empty, json } from "../test/server";
 import { segment, tune } from "../test/tunes";
 
 const heading = (name: string) => screen.findByRole("heading", { name });
@@ -55,6 +55,60 @@ describe("tune pane", () => {
     await waitFor(() =>
       expect(screen.getByRole("img")).toHaveAttribute("src", "/api/pages/9/image"),
     );
+  });
+
+  it("turns a sideways scan a quarter turn and shows it the new way up", async () => {
+    let turned = 0;
+    const calls = stubLibrary([tune()], {
+      "GET /api/tunes/1": () => json(tune({ segments: [segment(7, { rotation: turned })] })),
+      "PUT /api/pages/7/rotation": (_, body) => {
+        turned = (body as { rotation: number }).rotation;
+        return empty();
+      },
+    });
+    showApp("/?tune=1");
+    await heading("Foxhunter");
+    expect(screen.getByRole("img")).toHaveAttribute("src", "/api/pages/7/image");
+    await userEvent.click(screen.getByRole("button", { name: "Rotate" }));
+    await waitFor(() =>
+      expect(screen.getByRole("img")).toHaveAttribute("src", "/api/pages/7/image?turned=90"),
+    );
+    expect(calls.find((c) => c.method === "PUT")?.body).toEqual({ rotation: 90 });
+    await userEvent.click(screen.getByRole("button", { name: "Rotate" }));
+    await waitFor(() => expect(turned).toBe(180));
+  });
+
+  it("goes round to upright after the fourth turn", async () => {
+    const calls = stubLibrary([tune({ segments: [segment(7, { rotation: 270 })] })], {
+      "PUT /api/pages/7/rotation": () => empty(),
+    });
+    showApp("/?tune=1");
+    await heading("Foxhunter");
+    await userEvent.click(screen.getByRole("button", { name: "Rotate" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
+    expect(calls.find((c) => c.method === "PUT")?.body).toEqual({ rotation: 0 });
+  });
+
+  it("offers a turn for each page of a tune on several", async () => {
+    const calls = stubLibrary([tune({ segments: [segment(7), segment(8), segment(8)] })], {
+      "PUT /api/pages/8/rotation": () => empty(),
+    });
+    showApp("/?tune=1");
+    await heading("Foxhunter");
+    expect(screen.queryByRole("button", { name: "Rotate" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Rotate page 2" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
+    expect(screen.getAllByRole("button", { name: /^Rotate page/ })).toHaveLength(2);
+  });
+
+  it("says when the turn could not be kept", async () => {
+    stubLibrary([tune()], {
+      "PUT /api/pages/7/rotation": () => json({ detail: "no page 7" }, 404),
+    });
+    showApp("/?tune=1");
+    await heading("Foxhunter");
+    await userEvent.click(screen.getByRole("button", { name: "Rotate" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("no page 7");
   });
 
   it("says when the tune is gone, and the list still works", async () => {

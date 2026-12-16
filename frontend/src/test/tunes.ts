@@ -5,6 +5,7 @@ export const segment = (page: number, extra: Partial<Segment> = {}): Segment => 
   box: [0.1, 0.2, 0.9, 0.6],
   crop: [0.1, 0.2, 0.9, 0.6],
   size: [1000, 2000],
+  rotation: 0,
   ...extra,
 });
 

@@ -19,6 +19,7 @@ const book: BookDetail = {
     page_id: 100 + i + 1,
     number: i + 1,
     printed: i === 2 ? "31" : null,
+    rotation: 0,
     tunes: onPage[i + 1] ?? [],
   })),
 };

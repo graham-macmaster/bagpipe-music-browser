@@ -1,5 +1,6 @@
 """HTTP API and web app. Open beyond this computer only with a passcode."""
 
+import io
 import mimetypes
 from collections.abc import AsyncIterator, Callable, Iterator, Sequence
 from contextlib import asynccontextmanager
@@ -45,6 +46,7 @@ from bagpipe.library.models import (
     Tune,
     TuneIdentity,
 )
+from bagpipe.library.turn import turn_box, turned
 from bagpipe.storage.autobackup import AutoBackup, save_backup
 from bagpipe.storage.base import AuthLapsed, Missing, Storage, StorageError
 from bagpipe.storage.cache import Cache, default_cache
@@ -69,7 +71,8 @@ def _segments(
     segments: list[schemas.SegmentOut] = []
     problem: Problem | None = None
     for segment in tune.segments:
-        box = (segment.x0, segment.y0, segment.x1, segment.y1)
+        rotation = segment.page.rotation
+        box = turn_box((segment.x0, segment.y0, segment.x1, segment.y1), rotation)
         crop: tuple[float, float, float, float] | None = None
         size: tuple[int, int] | None = None
         # Once storage is out of reach, do not wait on it again for every page.
@@ -77,7 +80,8 @@ def _segments(
             try:
                 path = files.page_image(session, segment.page)
                 try:
-                    with Image.open(path) as image:
+                    with Image.open(path) as opened:
+                        image = turned(opened, rotation)
                         width, height = size = image.size
                         left, top, right, bottom = crop_rect(
                             image, Box(x0=box[0], y0=box[1], x1=box[2], y1=box[3])
@@ -89,7 +93,11 @@ def _segments(
                     files.done(path)
             except StorageError as error:
                 problem = _problem(error)
-        segments.append(schemas.SegmentOut(page_id=segment.page_id, box=box, crop=crop, size=size))
+        segments.append(
+            schemas.SegmentOut(
+                page_id=segment.page_id, box=box, crop=crop, size=size, rotation=rotation
+            )
+        )
     return segments, problem
 
 
@@ -255,9 +263,10 @@ def create_app(
             .where(Segment.page_id.in_([p.id for p in pages]))
             .order_by(Segment.y0, Segment.x0, Tune.id)
         )
+        turns = {p.id: p.rotation for p in pages}
         tunes: dict[int, list[schemas.BookTune]] = {}
         for segment, tune in found:
-            box = (segment.x0, segment.y0, segment.x1, segment.y1)
+            box = turn_box((segment.x0, segment.y0, segment.x1, segment.y1), turns[segment.page_id])
             tunes.setdefault(segment.page_id, []).append(
                 schemas.BookTune(id=tune.id, title=tune.title, box=box)
             )
@@ -269,6 +278,7 @@ def create_app(
                     page_id=p.id,
                     number=p.source_page,
                     printed=p.printed_page_number,
+                    rotation=p.rotation,
                     tunes=tunes.get(p.id, []),
                 )
                 for p in pages
@@ -351,13 +361,39 @@ def create_app(
         return detail(session, tune_id)
 
     @app.get("/api/pages/{page_id}/image")
-    def page_image(session: Db, page_id: Id) -> FileResponse:
+    def page_image(session: Db, page_id: Id) -> Response:
         page = session.get(Page, page_id)
         if page is None or page.user_id != user_id:
             raise LookupError(f"no page {page_id}")
         # Cached copies are named without a suffix, so say what the file is.
         media_type = mimetypes.guess_type(page.image_path)[0] or "image/jpeg"
-        return served(files.page_image(session, page), media_type=media_type)
+        path = files.page_image(session, page)
+        if not page.rotation:
+            return served(path, media_type=media_type)
+        try:
+            with Image.open(path) as opened:
+                kind = opened.format or "PNG"
+                body = io.BytesIO()
+                turned(opened, page.rotation).save(
+                    body, kind, **({"quality": 92} if kind == "JPEG" else {})
+                )
+        finally:
+            files.done(path)
+        return Response(
+            body.getvalue(),
+            media_type=Image.MIME.get(kind, media_type),
+            headers={"Cache-Control": "private"},
+        )
+
+    @app.put("/api/pages/{page_id}/rotation", status_code=204)
+    def turn_page(session: Db, page_id: Id, new: schemas.NewRotation) -> Response:
+        page = session.get(Page, page_id)
+        if page is None or page.user_id != user_id:
+            raise LookupError(f"no page {page_id}")
+        page.rotation = new.rotation
+        session.commit()
+        auto.changed()
+        return Response(status_code=204)
 
     add_web(app, web_dir)
     return app

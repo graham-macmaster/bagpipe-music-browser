@@ -55,6 +55,41 @@ test("search, open a tune, see the crop and the whole page", async ({ page }) =>
   expect(pdf.headers()["content-type"]).toBe("application/pdf");
 });
 
+test("rotate a sideways scan and find it kept", async ({ page }) => {
+  const shape = () =>
+    page
+      .getByRole("img", { name: /Sheet music/ })
+      .first()
+      .evaluate((i: HTMLImageElement) => i.complete && [i.naturalWidth, i.naturalHeight]);
+  await page.goto("/");
+  await page.getByRole("searchbox").fill("sampel march");
+  await row(page, "A Sample March").click();
+  await expect(page.getByRole("heading", { name: "A Sample March" })).toBeVisible();
+  await sheetShows(page);
+  await expect.poll(shape).toBeTruthy();
+  const [width, height] = (await shape()) as number[];
+  const turn = async () => {
+    const before = (await page.getByRole("img", { name: /Sheet music/ }).first().getAttribute("src"))!;
+    await page.getByRole("button", { name: "Rotate page 1" }).click();
+    await expect(page.getByRole("img", { name: /Sheet music/ }).first()).not.toHaveAttribute(
+      "src",
+      before,
+    );
+  };
+  try {
+    await turn();
+    await expect.poll(shape).toEqual([height, width]);
+    await sheetShows(page);
+    await noSidewaysScroll(page);
+    await page.reload();
+    await expect.poll(shape).toEqual([height, width]);
+  } finally {
+    // The library is shared with the other tests: finish the full turn.
+    for (let i = 0; i < 3; i++) await turn();
+  }
+  await expect.poll(shape).toEqual([width, height]);
+});
+
 test("filters and switching sources", async ({ page, isMobile }) => {
   await page.goto("/");
   const toggle = page.getByRole("button", { name: /^Filters/ });

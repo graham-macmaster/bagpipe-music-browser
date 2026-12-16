@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from bagpipe.api.app import create_app
 from bagpipe.jobs import reread
 from bagpipe.library.db import local_user, make_engine, migrate
+from bagpipe.library.models import Page, Segment
 from tests.library.test_shelf import SHA, add_file, add_tune
 
 SHORT = "b" * 64
@@ -58,11 +59,24 @@ def test_books_are_listed_and_opened(shelved: Shelf) -> None:
         "page_id": shelved.page_ids[4],
         "number": 5,
         "printed": "31",
+        "rotation": 0,
         "tunes": [{"id": shelved.long_tune, "title": "T", "box": [0, 0, 1, 1]}],
     }
     # A tune that runs on is on both pages.
     assert [t["id"] for t in book["pages"][5]["tunes"]] == [shelved.long_tune]
     assert book["pages"][0]["tunes"] == []
+
+
+def test_a_turned_page_turns_the_boxes_over_its_tunes(shelved: Shelf) -> None:
+    page = shelved.session.get_one(Page, shelved.page_ids[4])
+    segment = page.id
+    for row in shelved.session.query(Segment).filter(Segment.page_id == segment):
+        row.x0, row.y0, row.x1, row.y1 = 0.1, 0.1, 0.9, 0.3
+    page.rotation = 180
+    shelved.session.commit()
+    leaf = shelved.client.get(f"/api/books/{SHA}").json()["pages"][4]
+    assert leaf["rotation"] == 180
+    assert leaf["tunes"][0]["box"] == pytest.approx([0.1, 0.7, 0.9, 0.9])
 
 
 def test_renaming_shows_everywhere_and_blank_undoes_it(shelved: Shelf) -> None:
@@ -90,8 +104,6 @@ def test_labels_say_where_in_the_book(shelved: Shelf) -> None:
 
 
 def test_a_printed_number_like_the_position_is_not_repeated(shelved: Shelf) -> None:
-    from bagpipe.library.models import Page
-
     shelved.session.get_one(Page, shelved.page_ids[4]).printed_page_number = "5"
     shelved.session.commit()
     assert shelved.source(shelved.long_tune)[0] == "Guards, p. 5"

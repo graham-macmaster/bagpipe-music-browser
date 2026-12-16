@@ -229,6 +229,8 @@ class Page(Base):
     error: Mapped[str | None]
     # The reading method that last read it; None for pages loaded from a folder.
     reading_version: Mapped[str | None]
+    # Degrees clockwise to turn the scan upright: 0, 90, 180 or 270. Set by a person.
+    rotation: Mapped[int] = mapped_column(default=0, server_default="0")
 
     parent: Mapped[Import] = relationship()
 
