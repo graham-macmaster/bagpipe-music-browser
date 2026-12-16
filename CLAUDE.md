@@ -52,4 +52,4 @@ Pipeline, in order: **extraction -> library -> api -> frontend**, with **storage
 
 - Scans, extracted output, and `test_data/` are copyrighted music: never commit them (they are gitignored), and don't upload them anywhere.
 - Page reading calls the Claude API with real cost; code paths that read pages must show the estimate and respect the spending limit.
-- `main` is protected by a ruleset: work on a `graham/{topic}` branch and open a pull request (squash merge, CI checks `backend`, `frontend`, `browser` must pass). Only the owner merges; never push to `main`.
+- `main` is protected by a ruleset: work on a feature branch and open a pull request (squash merge, CI checks `backend`, `frontend`, `browser` must pass). Only the owner merges; never push to `main`.
